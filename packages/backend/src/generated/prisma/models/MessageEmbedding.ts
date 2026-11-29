@@ -144,7 +144,7 @@ export type MessageEmbeddingGroupByOutputType = {
   _max: MessageEmbeddingMaxAggregateOutputType | null
 }
 
-type GetMessageEmbeddingGroupByPayload<T extends MessageEmbeddingGroupByArgs> = Prisma.PrismaPromise<
+export type GetMessageEmbeddingGroupByPayload<T extends MessageEmbeddingGroupByArgs> = Prisma.PrismaPromise<
   Array<
     Prisma.PickEnumerable<MessageEmbeddingGroupByOutputType, T['by']> &
       {

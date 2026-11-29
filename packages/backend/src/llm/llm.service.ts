@@ -1,13 +1,14 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import ModelClient, { isUnexpected } from "@azure-rest/ai-inference";
-import { AzureKeyCredential } from "@azure/core-auth";
 import { MemoryContext } from 'src/memory/interfaces';
+import { InferenceConfig, inferenceConfig, inferencePost } from './inference';
+
+type ChatCompletion = { choices?: { message?: { content?: string } }[] };
 
 @Injectable()
 export class LlmService {
   private readonly logger = new Logger(LlmService.name);
-  private client: any;
+  private readonly inference: InferenceConfig;
   private model: string;
 
   private readonly systemPrompt = `Você é o Memora, um assistente de IA amigável e prestativo.
@@ -15,68 +16,65 @@ Você conversa de forma natural e ajuda o usuário com suas dúvidas.
 Seja conciso mas completo nas respostas.`;
 
   constructor(private configService: ConfigService) {
-    const endpoint = this.configService.get('AZURE_ENDPOINT');
-    const token = this.configService.get('AZURE_TOKEN');
-    this.model = this.configService.get('AZURE_MODEL', 'openai/gpt-4.1-mini');
+    this.inference = inferenceConfig(this.configService);
+    this.model = this.configService.get('LLM_MODEL', 'llama-3.3-70b-versatile');
 
-    if (token && token !== 'seu_token_do_github') {
-      this.client = ModelClient(endpoint, new AzureKeyCredential(token));
-      this.logger.log(`Azure AI client initialized with model: ${this.model}`);
+    if (this.inference.enabled) {
+      this.logger.log(
+        `LLM client initialized (${this.inference.baseUrl}) model: ${this.model}`,
+      );
     } else {
-      this.logger.warn('Azure token not configured, using mock mode');
+      this.logger.warn('LLM_API_KEY not configured, using mock mode');
     }
   }
 
   /**
    * Generates a chat response using the full memory context.
    */
-  async generateResponse(userMessage: string, context: MemoryContext): Promise<string> {
-    this.logger.log(`Generating response for: ${userMessage.substring(0, 50)}...`);
+  async generateResponse(
+    userMessage: string,
+    context: MemoryContext,
+  ): Promise<string> {
+    this.logger.log(
+      `Generating response for: ${userMessage.substring(0, 50)}...`,
+    );
 
-    if (!this.client) {
-      await new Promise(resolve => setTimeout(resolve, 500));
+    if (!this.inference.enabled) {
+      await new Promise((resolve) => setTimeout(resolve, 500));
       return this.getMockResponse(userMessage);
     }
 
     try {
       const messages = this.buildMessages(userMessage, context);
+      this.logger.log('Request sent to LLM, awaiting response...');
 
-      const apiPromise = this.client.path('/chat/completions').post({
-        body: {
+      const response = await inferencePost<ChatCompletion>(
+        this.inference,
+        '/chat/completions',
+        {
           messages,
           temperature: 0.7,
           top_p: 1.0,
           max_tokens: 500,
           model: this.model,
         },
-      });
+        45_000,
+      );
 
-      const timeoutPromise = new Promise((_, reject) => {
-        setTimeout(() => {
-          reject(new Error('TIMEOUT: Azure API não respondeu dentro de 45 segundos'));
-        }, 45000);
-      });
-
-      this.logger.log('Request sent to Azure AI, awaiting response...');
-
-      const response = await Promise.race([apiPromise, timeoutPromise]);
-
-      if (isUnexpected(response)) {
-        this.logger.error('Azure API error:', response.body.error);
-        return 'Desculpe, tive um problema ao processar sua mensagem.';
-      }
-
-      const content = response.body.choices[0]?.message?.content;
-      return content || 'Desculpe, não consegui gerar uma resposta.';
+      return (
+        response.choices?.[0]?.message?.content ||
+        'Desculpe, não consegui gerar uma resposta.'
+      );
     } catch (error) {
-      if (error.message && error.message.includes('TIMEOUT')) {
-        this.logger.error('Azure API timeout - resposta muito lenta');
+      const message = error instanceof Error ? error.message : String(error);
+      if (message.includes('TIMEOUT')) {
+        this.logger.error('LLM timeout - resposta muito lenta');
         return 'A IA está demorando para responder. Tente novamente em alguns instantes.';
       }
-      this.logger.error('Azure API error:', error.message);
+      this.logger.error('LLM error:', message);
       return 'Desculpe, estou com problemas técnicos. Tente novamente mais tarde.';
     } finally {
-      this.logger.log('Finished processing Azure API response');
+      this.logger.log('Finished processing LLM response');
     }
   }
 
@@ -85,15 +83,19 @@ Seja conciso mas completo nas respostas.`;
    * Used by RollingSummaryService when the conversation exceeds the threshold.
    */
   async generateSummary(messages: string[]): Promise<string> {
-    this.logger.log(`Generating rolling summary for ${messages.length} messages`);
+    this.logger.log(
+      `Generating rolling summary for ${messages.length} messages`,
+    );
 
-    if (!this.client) {
+    if (!this.inference.enabled) {
       return `[Mock Summary] Resumo de ${messages.length} mensagens da conversa.`;
     }
 
     try {
-      const response = await this.client.path('/chat/completions').post({
-        body: {
+      const response = await inferencePost<ChatCompletion>(
+        this.inference,
+        '/chat/completions',
+        {
           messages: [
             {
               role: 'system',
@@ -115,15 +117,13 @@ Responda APENAS com o resumo, sem prefixos como "Resumo:" ou explicações.`,
           max_tokens: 500,
           model: this.model,
         },
-      });
+        45_000,
+      );
 
-      if (isUnexpected(response)) {
-        throw new Error(`Summary API error: ${JSON.stringify(response.body.error)}`);
-      }
-
-      return response.body.choices[0]?.message?.content || 'Resumo indisponível.';
+      return response.choices?.[0]?.message?.content || 'Resumo indisponível.';
     } catch (error) {
-      this.logger.error(`Summary generation failed: ${error.message}`);
+      const message = error instanceof Error ? error.message : String(error);
+      this.logger.error(`Summary generation failed: ${message}`);
       return `Resumo automático indisponível (${messages.length} mensagens).`;
     }
   }
@@ -152,7 +152,10 @@ Responda APENAS com o resumo, sem prefixos como "Resumo:" ou explicações.`,
     // 3. RAG-retrieved relevant messages (as additional context)
     if (context.relevantMessages.length > 0) {
       const relevantContext = context.relevantMessages
-        .map((m) => `${m.role === 'user' ? 'Usuário' : 'Assistente'}: ${m.content}`)
+        .map(
+          (m) =>
+            `${m.role === 'user' ? 'Usuário' : 'Assistente'}: ${m.content}`,
+        )
         .join('\n');
 
       messages.push({
@@ -186,4 +189,3 @@ Responda APENAS com o resumo, sem prefixos como "Resumo:" ou explicações.`,
     return responses[Math.floor(Math.random() * responses.length)];
   }
 }
-

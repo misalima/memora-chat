@@ -66,8 +66,9 @@ export class MemoryService {
       await this.vectorStore.saveEmbedding(messageId, embedding);
       this.logger.debug(`Persisted embedding for message ${messageId}`);
     } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
       // Embedding persistence is non-critical — log and continue
-      this.logger.error(`Failed to persist embedding for ${messageId}: ${error.message}`);
+      this.logger.error(`Failed to persist embedding for ${messageId}: ${message}`);
     }
   }
 }

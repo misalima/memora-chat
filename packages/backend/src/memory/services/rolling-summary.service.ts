@@ -98,8 +98,9 @@ export class RollingSummaryService {
         `Rolling summary created for conversation ${conversationId} (${totalMessages} msgs covered)`,
       );
     } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
       // Summary generation is non-critical — log and continue
-      this.logger.error(`Rolling summary failed for ${conversationId}: ${error.message}`);
+      this.logger.error(`Rolling summary failed for ${conversationId}: ${message}`);
     }
   }
 }

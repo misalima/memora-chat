@@ -58,7 +58,8 @@ export class LongTermMemoryService {
 
       return relevant;
     } catch (error) {
-      this.logger.error(`Long-term memory retrieval failed: ${error.message}`);
+      const message = error instanceof Error ? error.message : String(error);
+      this.logger.error(`Long-term memory retrieval failed: ${message}`);
       return [];
     }
   }

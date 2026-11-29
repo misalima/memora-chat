@@ -1,6 +1,6 @@
 # Memora
 
-Memora is a full-stack AI chat app with layered conversational memory. I built it as a weekend learning project. Every reply is generated from three context sources: a short-term window of recent messages, long-term semantic retrieval (RAG) over earlier messages in the same conversation, and a rolling summary that compresses long histories. The backend is NestJS with PostgreSQL + pgvector (via Prisma), the LLM and embeddings are served through the Azure AI Inference SDK (GitHub Models endpoint by default), and the frontend is a React + Vite chat UI.
+Memora is a full-stack AI chat app with layered conversational memory. I built it as a weekend learning project. Every reply is generated from three context sources: a short-term window of recent messages, long-term semantic retrieval (RAG) over earlier messages in the same conversation, and a rolling summary that compresses long histories. The backend is NestJS with PostgreSQL + pgvector (via Prisma), chat goes to Groq (OpenAI-compatible) and embeddings go to Gemini (`gemini-embedding-2` at 1536 dimensions), and the frontend is a React + Vite chat UI.
 
 > Screenshot / GIF: _coming soon_ (`docs/demo.gif`)
 
@@ -12,7 +12,7 @@ Memora is a full-stack AI chat app with layered conversational memory. I built i
 - **Long-term memory (RAG)**: each user and assistant message is embedded in the background and stored in a `vector(1536)` column. On every turn, the query is embedded and the top-K (`MEMORY_LONG_TERM_TOP_K`, default 5) most similar messages are fetched by cosine similarity (`<=>`). Only results with similarity >= 0.5 are kept.
 - **Rolling summary**: once a conversation has `MEMORY_SUMMARY_THRESHOLD` (default 20) unsummarized messages, the LLM writes a summary in the background. The summary is saved and added to later prompts.
 - **Resilience**: a global 60s request timeout, a 45s LLM timeout, and a 15s embedding timeout with 3 retries and exponential backoff. Memory failures are non-fatal: retrieval and embedding errors are logged and the chat keeps working.
-- **Mock mode**: without an API token, the LLM returns canned responses and embeddings are random vectors. You can run the UI end-to-end offline, but RAG results are meaningless in this mode.
+- **Mock mode**: without `LLM_API_KEY` the LLM returns canned responses; without `EMBEDDING_API_KEY` embeddings are random vectors. You can run the UI end-to-end offline, but RAG results are meaningless in that mode.
 - **Frontend**: login and register pages, a conversation sidebar, message history, sending messages, and loading states (React 19, React Router, Tailwind CSS 4, Axios).
 
 ## Architecture
@@ -42,8 +42,8 @@ The three retrievals run in parallel (`Promise.all`). The prompt is built in `Ll
 | Backend | NestJS 11, TypeScript, Passport JWT, class-validator |
 | Database | PostgreSQL 15 + pgvector (`pgvector/pgvector:pg15` Docker image) |
 | ORM | Prisma 7 (`@prisma/adapter-pg`); raw SQL for vector insert/search |
-| LLM | `@azure-rest/ai-inference` against GitHub Models (default `openai/gpt-4.1-mini`) |
-| Embeddings | Same endpoint, `openai/text-embedding-3-large` reduced to 1536 dimensions |
+| LLM | Groq `POST /chat/completions` (default `llama-3.3-70b-versatile`) |
+| Embeddings | Gemini `embedContent` (`gemini-embedding-2`, 1536 dimensions) |
 | Frontend | React 19, Vite 8, React Router 7, Tailwind CSS 4, Axios |
 | Monorepo | npm workspaces (`backend`, `frontend`, `shared` types) |
 
@@ -89,7 +89,7 @@ The frontend calls `/api/*`, and the Vite dev server proxies those requests to `
 
 - Node.js >= 18 and npm
 - Docker (for PostgreSQL + pgvector)
-- Optional: a GitHub token with access to GitHub Models (without one, the app runs in mock mode)
+- Optional: a Groq API key and a Google AI Studio key (without them, chat and embeddings stay in mock mode). GitHub Models was retired on July 30, 2026.
 
 ### Setup
 
@@ -99,7 +99,7 @@ cd memora-chat
 npm install
 
 cd packages/backend
-cp .env.example .env              # then fill in AZURE_TOKEN
+cp .env.example .env              # then fill in LLM_API_KEY and EMBEDDING_API_KEY
 docker compose up -d              # Postgres + pgvector on :5432
 npx prisma migrate dev            # applies migrations, enables the vector extension
 npx prisma generate               # generates the client into src/generated/prisma
@@ -112,11 +112,12 @@ npx prisma generate               # generates the client into src/generated/pris
 | `DATABASE_URL` | `postgresql://memora_user:memora123@localhost:5432/memora_db?schema=public` | Matches docker-compose |
 | `JWT_SECRET` | `memora-secret-key` | JWT signing secret (change it) |
 | `PORT` | `3000` | Backend port |
-| `AZURE_ENDPOINT` | `https://models.github.ai/inference` | Inference endpoint |
-| `AZURE_TOKEN` | – | GitHub/Azure token; if empty, mock mode |
-| `AZURE_MODEL` | `openai/gpt-4.1-mini` | Chat model |
-| `EMBEDDING_MODEL` | `openai/text-embedding-3-large` | Embedding model |
-| `EMBEDDING_DIMENSIONS` | `1536` | Must match `vector(1536)` in the schema |
+| `LLM_BASE_URL` | `https://api.groq.com/openai/v1` | Groq chat endpoint |
+| `LLM_API_KEY` | – | Groq key; if empty, chat mock mode |
+| `LLM_MODEL` | `llama-3.3-70b-versatile` | Chat model |
+| `EMBEDDING_API_KEY` | – | Google AI Studio key; if empty, embedding mock mode |
+| `EMBEDDING_MODEL` | `gemini-embedding-2` | Gemini embedding model |
+| `EMBEDDING_DIMENSIONS` | `1536` | Must match `vector(1536)`. Changing model means deleting old `MessageEmbedding` rows |
 | `MEMORY_SHORT_TERM_LIMIT` | `10` | Recent messages window |
 | `MEMORY_LONG_TERM_TOP_K` | `5` | Vector search results |
 | `MEMORY_SUMMARY_THRESHOLD` | `20` | Unsummarized messages before a new summary |

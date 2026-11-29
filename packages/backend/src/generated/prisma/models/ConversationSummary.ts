@@ -192,7 +192,7 @@ export type ConversationSummaryGroupByOutputType = {
   _max: ConversationSummaryMaxAggregateOutputType | null
 }
 
-type GetConversationSummaryGroupByPayload<T extends ConversationSummaryGroupByArgs> = Prisma.PrismaPromise<
+export type GetConversationSummaryGroupByPayload<T extends ConversationSummaryGroupByArgs> = Prisma.PrismaPromise<
   Array<
     Prisma.PickEnumerable<ConversationSummaryGroupByOutputType, T['by']> &
       {

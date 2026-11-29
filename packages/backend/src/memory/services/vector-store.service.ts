@@ -30,7 +30,8 @@ export class VectorStoreService {
       );
       this.logger.debug(`Saved embedding for message ${messageId}`);
     } catch (error) {
-      this.logger.error(`Failed to save embedding for message ${messageId}: ${error.message}`);
+      const message = error instanceof Error ? error.message : String(error);
+      this.logger.error(`Failed to save embedding for message ${messageId}: ${message}`);
       throw error;
     }
   }
@@ -70,7 +71,8 @@ export class VectorStoreService {
       );
       return results;
     } catch (error) {
-      this.logger.error(`Vector search failed: ${error.message}`);
+      const message = error instanceof Error ? error.message : String(error);
+      this.logger.error(`Vector search failed: ${message}`);
       return [];
     }
   }
