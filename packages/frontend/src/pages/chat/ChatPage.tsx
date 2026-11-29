@@ -29,6 +29,7 @@ const ChatPage: React.FC = () => {
     const [inputMessage, setInputMessage] = useState('');
     const [loading, setLoading] = useState(false);
     const [sending, setSending] = useState(false);
+    const [sidebarOpen, setSidebarOpen] = useState(false);
     const [freshConversationIds, setFreshConversationIds] = useState<Set<string>>(
         () => new Set(),
     );
@@ -289,18 +290,40 @@ const ChatPage: React.FC = () => {
         }
     };
 
-    const handleNewConversation = async () => {
+    const handleNewConversation = () => {
         setCurrentConversation(null);
         setMessages([]);
+        setSidebarOpen(false);
     };
 
+    const openConversation = (id: string) => {
+        setCurrentConversation(id);
+        setSidebarOpen(false);
+    };
+
+    const conversationTitle = currentConversation
+        ? conversations.find((c) => c.id === currentConversation)?.title || 'Conversa'
+        : 'Nova Conversa';
+
     return (
-        <div className="flex h-screen bg-teal-50/40">
-            {/* Sidebar */}
-            <div className="w-80 bg-white border-r border-teal-100 flex flex-col">
-                <div className="p-4 border-b border-teal-100">
-                    <div className="flex justify-between items-center gap-3">
-                        <div className="flex items-center gap-2.5 min-w-0">
+        <div className="relative flex h-screen bg-teal-50/40">
+            {sidebarOpen && (
+                <button
+                    type="button"
+                    aria-label="Fechar menu"
+                    className="fixed inset-0 z-40 bg-teal-950/25 md:hidden"
+                    onClick={() => setSidebarOpen(false)}
+                />
+            )}
+
+            <aside
+                className={`fixed inset-y-0 left-0 z-50 flex w-[min(20rem,85vw)] flex-col border-r border-teal-100 bg-white transition-transform duration-200 md:static md:z-auto md:w-80 md:translate-x-0 ${
+                    sidebarOpen ? 'translate-x-0' : '-translate-x-full'
+                }`}
+            >
+                <div className="border-b border-teal-100 p-4">
+                    <div className="flex items-center justify-between gap-3">
+                        <div className="flex min-w-0 items-center gap-2.5">
                             <img
                                 src="/favicon.svg"
                                 alt=""
@@ -317,7 +340,7 @@ const ChatPage: React.FC = () => {
                             onClick={logout}
                             aria-label="Sair"
                             title="Sair"
-                            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-teal-800 hover:bg-teal-50 hover:text-teal-950 transition"
+                            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-teal-800 transition hover:bg-teal-50 hover:text-teal-950"
                         >
                             <svg
                                 xmlns="http://www.w3.org/2000/svg"
@@ -336,26 +359,25 @@ const ChatPage: React.FC = () => {
                             </svg>
                         </button>
                     </div>
-                    <p className="text-sm text-gray-500 mt-2">
-                        Olá, {user?.firstName}!
-                    </p>
+                    <p className="mt-2 text-sm text-gray-500">Olá, {user?.firstName}!</p>
                 </div>
 
                 <button
+                    type="button"
                     onClick={handleNewConversation}
-                    className="m-4 bg-teal-700 text-white py-2 px-4 rounded-lg hover:bg-teal-800 transition"
+                    className="m-4 rounded-lg bg-teal-700 px-4 py-2 text-white transition hover:bg-teal-800"
                 >
                     + Nova Conversa
                 </button>
 
                 <div className="flex-1 overflow-y-auto">
                     {loading && !conversations.length ? (
-                        <div className="text-center text-gray-500 mt-4">Carregando...</div>
+                        <div className="mt-4 text-center text-gray-500">Carregando...</div>
                     ) : (
                         conversations.map((conv) => (
                             <div
                                 key={conv.id}
-                                onClick={() => setCurrentConversation(conv.id)}
+                                onClick={() => openConversation(conv.id)}
                                 onAnimationEnd={() => {
                                     if (!freshConversationIds.has(conv.id)) return;
                                     setFreshConversationIds((prev) => {
@@ -364,17 +386,17 @@ const ChatPage: React.FC = () => {
                                         return next;
                                     });
                                 }}
-                                className={`p-4 cursor-pointer hover:bg-teal-50/60 transition border-b border-teal-50 ${
+                                className={`cursor-pointer border-b border-teal-50 p-4 transition hover:bg-teal-50/60 ${
                                     currentConversation === conv.id
-                                        ? 'bg-teal-50 border-l-4 border-l-teal-700'
+                                        ? 'border-l-4 border-l-teal-700 bg-teal-50'
                                         : ''
                                 } ${freshConversationIds.has(conv.id) ? 'sidebar-conv-enter' : ''}`}
                             >
-                                <div className="font-medium text-teal-950 truncate">
+                                <div className="truncate font-medium text-teal-950">
                                     {conv.title || 'Nova conversa'}
                                 </div>
                                 {conv.lastMessage && (
-                                    <div className="text-sm text-gray-500 truncate mt-1">
+                                    <div className="mt-1 truncate text-sm text-gray-500">
                                         {conv.lastMessage}
                                     </div>
                                 )}
@@ -382,130 +404,156 @@ const ChatPage: React.FC = () => {
                         ))
                     )}
                 </div>
-            </div>
+            </aside>
 
-            {/* Chat Area */}
-            <div className="flex-1 flex flex-col">
-                {/* Header */}
-                <div className="bg-white border-b border-teal-100 p-4">
-                    <h2 className="font-display text-lg font-semibold tracking-tight text-teal-900">
-                        {currentConversation
-                            ? conversations.find((c) => c.id === currentConversation)?.title ||
-                              'Conversa'
-                            : 'Nova Conversa'}
+            <div className="flex min-w-0 flex-1 flex-col">
+                <div className="flex items-center gap-3 border-b border-teal-100 bg-white px-3 py-3 md:px-4">
+                    <button
+                        type="button"
+                        onClick={() => setSidebarOpen(true)}
+                        aria-label="Abrir conversas"
+                        className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-teal-800 transition hover:bg-teal-50 md:hidden"
+                    >
+                        <svg
+                            xmlns="http://www.w3.org/2000/svg"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="1.8"
+                            strokeLinecap="round"
+                            className="h-5 w-5"
+                            aria-hidden="true"
+                        >
+                            <line x1="4" y1="7" x2="20" y2="7" />
+                            <line x1="4" y1="12" x2="20" y2="12" />
+                            <line x1="4" y1="17" x2="20" y2="17" />
+                        </svg>
+                    </button>
+                    <h2 className="font-display min-w-0 flex-1 truncate text-lg font-semibold tracking-tight text-teal-900">
+                        {conversationTitle}
                     </h2>
                 </div>
 
-                {/* Messages */}
-                <div className="flex-1 overflow-y-auto p-4 space-y-4">
-                    {loading && !messages.length ? (
-                        <div className="text-center text-gray-500">Carregando mensagens...</div>
-                    ) : messages.length === 0 ? (
-                        <div className="text-center text-gray-500 mt-10">
-                            <img
-                                src="/favicon.svg"
-                                alt=""
-                                width={48}
-                                height={48}
-                                className="mx-auto mb-4 h-12 w-12 opacity-80"
-                            />
-                            <p className="font-display text-teal-900">
-                                Envie uma mensagem para começar!
-                            </p>
-                            <p className="text-sm mt-2">O Memora lembra do contexto da conversa.</p>
-                        </div>
-                    ) : (
-                        messages.map((msg) => (
-                            <div
-                                key={msg.id}
-                                className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
-                            >
+                <div className="flex-1 overflow-y-auto">
+                    <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-4 py-6">
+                        {loading && !messages.length ? (
+                            <div className="text-center text-gray-500">
+                                Carregando mensagens...
+                            </div>
+                        ) : messages.length === 0 ? (
+                            <div className="mt-10 text-center text-gray-500">
+                                <img
+                                    src="/favicon.svg"
+                                    alt=""
+                                    width={48}
+                                    height={48}
+                                    className="mx-auto mb-4 h-12 w-12 opacity-80"
+                                />
+                                <p className="font-display text-teal-900">
+                                    Envie uma mensagem para começar!
+                                </p>
+                                <p className="mt-2 text-sm">
+                                    O Memora lembra do contexto da conversa.
+                                </p>
+                            </div>
+                        ) : (
+                            messages.map((msg) => (
                                 <div
-                                    className={`max-w-[70%] rounded-lg px-4 py-2 ${
-                                        msg.role === 'user'
-                                            ? 'bg-teal-700 text-white'
-                                            : 'bg-white text-gray-800 border border-teal-100'
+                                    key={msg.id}
+                                    className={`flex ${
+                                        msg.role === 'user' ? 'justify-end' : 'justify-start'
                                     }`}
                                 >
-                                    {msg.role === 'assistant' ? (
-                                        <div className="markdown">
-                                            {msg.content ? (
-                                                <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                                                    {msg.content}
-                                                </ReactMarkdown>
-                                            ) : null}
-                                            {sending &&
-                                                msg.id.startsWith('temp-assistant-') && (
-                                                    <span className="ml-0.5 inline-block h-4 w-1.5 animate-pulse bg-teal-700 align-text-bottom" />
-                                                )}
-                                        </div>
-                                    ) : (
-                                        <p className="whitespace-pre-wrap">{msg.content}</p>
-                                    )}
                                     <div
-                                        className={`text-xs mt-1 ${
-                                            msg.role === 'user' ? 'text-teal-100' : 'text-gray-400'
+                                        className={`max-w-[min(100%,36rem)] rounded-2xl px-4 py-2.5 ${
+                                            msg.role === 'user'
+                                                ? 'bg-teal-700 text-white'
+                                                : 'border border-teal-100 bg-white text-gray-800'
                                         }`}
                                     >
-                                        {new Date(msg.createdAt).toLocaleTimeString()}
+                                        {msg.role === 'assistant' ? (
+                                            <div className="markdown">
+                                                {msg.content ? (
+                                                    <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                                                        {msg.content}
+                                                    </ReactMarkdown>
+                                                ) : null}
+                                                {sending &&
+                                                    msg.id.startsWith('temp-assistant-') && (
+                                                        <span className="ml-0.5 inline-block h-4 w-1.5 animate-pulse bg-teal-700 align-text-bottom" />
+                                                    )}
+                                            </div>
+                                        ) : (
+                                            <p className="whitespace-pre-wrap">{msg.content}</p>
+                                        )}
+                                        <div
+                                            className={`mt-1 text-xs ${
+                                                msg.role === 'user'
+                                                    ? 'text-teal-100'
+                                                    : 'text-gray-400'
+                                            }`}
+                                        >
+                                            {new Date(msg.createdAt).toLocaleTimeString()}
+                                        </div>
                                     </div>
                                 </div>
-                            </div>
-                        ))
-                    )}
-                    <div ref={messagesEndRef} />
+                            ))
+                        )}
+                        <div ref={messagesEndRef} />
+                    </div>
                 </div>
 
-                {/* Input */}
                 <form
                     onSubmit={handleSendMessage}
-                    className="border-t border-teal-100 bg-white p-4"
+                    className="border-t border-teal-100 bg-white"
                 >
-                    <div className="flex items-end gap-2 rounded-2xl border border-teal-100 bg-teal-50/40 px-3 py-2 focus-within:border-teal-600 focus-within:ring-2 focus-within:ring-teal-600/30">
-                        <textarea
-                            ref={inputRef}
-                            rows={1}
-                            value={inputMessage}
-                            onChange={(e) => {
-                                setInputMessage(e.target.value);
-                                resizeInput();
-                            }}
-                            onKeyDown={(e) => {
-                                if (e.key === 'Enter' && !e.shiftKey) {
-                                    e.preventDefault();
-                                    e.currentTarget.form?.requestSubmit();
-                                }
-                            }}
-                            placeholder="Digite sua mensagem..."
-                            disabled={sending}
-                            className="max-h-40 min-h-[44px] flex-1 resize-none bg-transparent px-1 py-2.5 text-base leading-6 text-teal-950 placeholder:text-gray-400 focus:outline-none disabled:opacity-60"
-                        />
-                        <button
-                            type="submit"
-                            disabled={sending || !inputMessage.trim()}
-                            aria-label="Enviar"
-                            title="Enviar"
-                            className="mb-0.5 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-teal-700 text-white transition hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-40"
-                        >
-                            <svg
-                                xmlns="http://www.w3.org/2000/svg"
-                                viewBox="0 0 24 24"
-                                fill="none"
-                                stroke="currentColor"
-                                strokeWidth="1.8"
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                className="h-5 w-5"
-                                aria-hidden="true"
+                    <div className="mx-auto w-full max-w-3xl px-4 py-3">
+                        <div className="flex items-end gap-2 rounded-2xl border border-teal-100 bg-teal-50/40 px-3 py-2 focus-within:border-teal-600 focus-within:ring-2 focus-within:ring-teal-600/30">
+                            <textarea
+                                ref={inputRef}
+                                rows={1}
+                                value={inputMessage}
+                                onChange={(e) => {
+                                    setInputMessage(e.target.value);
+                                    resizeInput();
+                                }}
+                                onKeyDown={(e) => {
+                                    if (e.key === 'Enter' && !e.shiftKey) {
+                                        e.preventDefault();
+                                        e.currentTarget.form?.requestSubmit();
+                                    }
+                                }}
+                                placeholder="Digite sua mensagem..."
+                                disabled={sending}
+                                className="max-h-40 min-h-[44px] flex-1 resize-none bg-transparent px-1 py-2.5 text-base leading-6 text-teal-950 placeholder:text-gray-400 focus:outline-none disabled:opacity-60"
+                            />
+                            <button
+                                type="submit"
+                                disabled={sending || !inputMessage.trim()}
+                                aria-label="Enviar"
+                                title="Enviar"
+                                className="mb-0.5 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-teal-700 text-white transition hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-40"
                             >
-                                <path d="M22 2L11 13" />
-                                <path d="M22 2L15 22l-4-9-9-4 20-7z" />
-                            </svg>
-                        </button>
+                                <svg
+                                    xmlns="http://www.w3.org/2000/svg"
+                                    viewBox="0 0 24 24"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    strokeWidth="1.8"
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                    className="h-5 w-5"
+                                    aria-hidden="true"
+                                >
+                                    <path d="M22 2L11 13" />
+                                    <path d="M22 2L15 22l-4-9-9-4 20-7z" />
+                                </svg>
+                            </button>
+                        </div>
+                        <p className="mt-2 text-center text-xs text-gray-400">
+                            Enter envia · Shift+Enter quebra linha
+                        </p>
                     </div>
-                    <p className="mt-2 text-center text-xs text-gray-400">
-                        Enter envia · Shift+Enter quebra linha
-                    </p>
                 </form>
             </div>
         </div>
