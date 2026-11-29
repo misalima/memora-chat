@@ -20,9 +20,15 @@ export class ShortTermMemoryService {
     this.logger.log(`Short-term memory window: ${this.limit} messages`);
   }
 
-  async getRecentMessages(conversationId: string): Promise<RecentMessage[]> {
+  async getRecentMessages(
+    conversationId: string,
+    excludeMessageId?: string,
+  ): Promise<RecentMessage[]> {
     const messages = await this.prisma.message.findMany({
-      where: { conversationId },
+      where: {
+        conversationId,
+        ...(excludeMessageId ? { id: { not: excludeMessageId } } : {}),
+      },
       orderBy: { createdAt: 'desc' },
       take: Number(this.limit),
       select: {
@@ -30,7 +36,6 @@ export class ShortTermMemoryService {
         content: true,
       },
     });
-    
 
     // Reverse to chronological order (was fetched newest-first for the LIMIT)
     return messages.reverse();

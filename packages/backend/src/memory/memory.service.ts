@@ -30,17 +30,21 @@ export class MemoryService {
    * Builds the full memory context for a conversation turn.
    * Runs the 3 retrievals in parallel for performance.
    */
-  async buildContext(conversationId: string, currentQuery: string): Promise<MemoryContext> {
+  async buildContext(
+    conversationId: string,
+    currentQuery: string,
+    excludeMessageId?: string,
+  ): Promise<MemoryContext> {
     this.logger.log(`Building context for conversation ${conversationId}`);
 
     // Fire rolling summary check (non-blocking — don't delay the response)
     this.rollingSummary.checkAndSummarize(conversationId).catch((err) => {
       this.logger.error(`Background summary check failed: ${err.message}`);
     });
-    
+
     // Run all 3 retrieval layers in parallel
     const [recentMessages, relevantMessages, summary] = await Promise.all([
-      this.shortTermMemory.getRecentMessages(conversationId),
+      this.shortTermMemory.getRecentMessages(conversationId, excludeMessageId),
       this.longTermMemory.retrieveRelevantContext(currentQuery, conversationId),
       this.rollingSummary.getLatestSummary(conversationId),
     ]);
@@ -68,7 +72,9 @@ export class MemoryService {
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       // Embedding persistence is non-critical — log and continue
-      this.logger.error(`Failed to persist embedding for ${messageId}: ${message}`);
+      this.logger.error(
+        `Failed to persist embedding for ${messageId}: ${message}`,
+      );
     }
   }
 }

@@ -2,14 +2,12 @@
 
 Memora is a full-stack AI chat app with layered conversational memory. I built it as a weekend learning project. Every reply is generated from three context sources: a short-term window of recent messages, long-term semantic retrieval (RAG) over earlier messages in the same conversation, and a rolling summary that compresses long histories. The backend is NestJS with PostgreSQL + pgvector (via Prisma), chat goes to Groq (OpenAI-compatible) and embeddings go to Gemini (`gemini-embedding-2` at 1536 dimensions), and the frontend is a React + Vite chat UI.
 
-> Screenshot / GIF: _coming soon_ (`docs/demo.gif`)
-
 ## Features
 
 - **Authentication**: register / login with bcrypt-hashed passwords and JWT (Passport), plus a protected `GET /auth/me`.
 - **Chat with persistent conversations**: messages and conversations are stored in PostgreSQL. A conversation is created on the first message, and its title comes from that first message.
 - **Short-term memory**: the last `MEMORY_SHORT_TERM_LIMIT` (default 10) messages are sent to the LLM in chronological order.
-- **Long-term memory (RAG)**: each user and assistant message is embedded in the background and stored in a `vector(1536)` column. On every turn, the query is embedded and the top-K (`MEMORY_LONG_TERM_TOP_K`, default 5) most similar messages are fetched by cosine similarity (`<=>`). Only results with similarity >= 0.5 are kept.
+- **Long-term memory (RAG)**: each user and assistant message is embedded in the background and stored in a `vector(1536)` column with an HNSW index. On every turn, the query is embedded and the top-K (`MEMORY_LONG_TERM_TOP_K`, default 5) most similar messages are fetched by cosine similarity (`<=>`). Only results with similarity >= `MEMORY_SIMILARITY_THRESHOLD` (default 0.5) are kept.
 - **Rolling summary**: once a conversation has `MEMORY_SUMMARY_THRESHOLD` (default 20) unsummarized messages, the LLM writes a summary in the background. The summary is saved and added to later prompts.
 - **Resilience**: a global 60s request timeout, a 45s LLM timeout, and a 15s embedding timeout with 3 retries and exponential backoff. Memory failures are non-fatal: retrieval and embedding errors are logged and the chat keeps working.
 - **Mock mode**: without `LLM_API_KEY` the LLM returns canned responses; without `EMBEDDING_API_KEY` embeddings are random vectors. You can run the UI end-to-end offline, but RAG results are meaningless in that mode.
@@ -120,6 +118,7 @@ npx prisma generate               # generates the client into src/generated/pris
 | `EMBEDDING_DIMENSIONS` | `1536` | Must match `vector(1536)`. Changing model means deleting old `MessageEmbedding` rows |
 | `MEMORY_SHORT_TERM_LIMIT` | `10` | Recent messages window |
 | `MEMORY_LONG_TERM_TOP_K` | `5` | Vector search results |
+| `MEMORY_SIMILARITY_THRESHOLD` | `0.5` | Minimum cosine similarity kept in RAG |
 | `MEMORY_SUMMARY_THRESHOLD` | `20` | Unsummarized messages before a new summary |
 
 ### Run
@@ -139,15 +138,12 @@ npm test          # unit tests (Jest)
 npm run test:e2e  # e2e (Supertest)
 ```
 
-The current specs are mostly scaffolded and need test module/provider setup (see Roadmap).
-
 ## Roadmap
 
-- Document upload and RAG over files (shared `Document` types and the `pdf-parse` dependency are present, but no endpoint exists yet)
-- Fix and expand the test suite (unit tests for the memory layers)
-- Make the similarity threshold configurable and add an ANN index (HNSW/IVFFlat) on embeddings
+- Expand the test suite (unit tests for the memory layers)
 - Token-aware context budgeting instead of fixed message counts
 - Streaming responses
+- Document upload and RAG over files
 
 ## What I learned
 

@@ -3,6 +3,15 @@ import { ConfigService } from '@nestjs/config';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { LlmService } from 'src/llm/llm.service';
 
+/** Fold the previous summary into the next LLM input so older history is not dropped. */
+export function summaryInput(
+  previous: string | null | undefined,
+  lines: string[],
+): string[] {
+  if (!previous) return lines;
+  return [`Resumo anterior:\n${previous}`, ...lines];
+}
+
 /**
  * Rolling Summary: monitors conversation length and automatically generates
  * a compressed summary when the message count exceeds a threshold.
@@ -18,7 +27,10 @@ export class RollingSummaryService {
     private llmService: LlmService,
     private configService: ConfigService,
   ) {
-    this.threshold = this.configService.get<number>('MEMORY_SUMMARY_THRESHOLD', 20);
+    this.threshold = this.configService.get<number>(
+      'MEMORY_SUMMARY_THRESHOLD',
+      20,
+    );
     this.logger.log(`Rolling summary threshold: ${this.threshold} messages`);
   }
 
@@ -41,11 +53,10 @@ export class RollingSummaryService {
    */
   async checkAndSummarize(conversationId: string): Promise<void> {
     try {
-      // Find total messages and the count already covered by the latest summary
       const latestSummary = await this.prisma.conversationSummary.findFirst({
         where: { conversationId },
         orderBy: { createdAt: 'desc' },
-        select: { messagesIncluded: true, createdAt: true },
+        select: { messagesIncluded: true, createdAt: true, summary: true },
       });
 
       const totalMessages = await this.prisma.message.count({
@@ -66,7 +77,6 @@ export class RollingSummaryService {
         `Conversation ${conversationId}: ${unsummarizedCount} unsummarized messages — generating summary`,
       );
 
-      // Fetch the unsummarized messages
       const messages = await this.prisma.message.findMany({
         where: {
           conversationId,
@@ -82,10 +92,10 @@ export class RollingSummaryService {
         (m) => `${m.role === 'user' ? 'Usuário' : 'Assistente'}: ${m.content}`,
       );
 
-      // Generate summary via LLM
-      const summaryText = await this.llmService.generateSummary(formattedMessages);
+      const summaryText = await this.llmService.generateSummary(
+        summaryInput(latestSummary?.summary, formattedMessages),
+      );
 
-      // Persist the summary
       await this.prisma.conversationSummary.create({
         data: {
           conversationId,
@@ -99,8 +109,9 @@ export class RollingSummaryService {
       );
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      // Summary generation is non-critical — log and continue
-      this.logger.error(`Rolling summary failed for ${conversationId}: ${message}`);
+      this.logger.error(
+        `Rolling summary failed for ${conversationId}: ${message}`,
+      );
     }
   }
 }
