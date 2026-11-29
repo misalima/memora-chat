@@ -1,5 +1,11 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { getConversations, getMessages, sendMessage } from '../../services/chat/chatService';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
+import {
+    getConversations,
+    getMessages,
+    sendMessageStream,
+} from '../../services/chat/chatService';
 import { logout, getCurrentUser } from '../../services/auth/authService';
 
 interface Message {
@@ -23,22 +29,44 @@ const ChatPage: React.FC = () => {
     const [inputMessage, setInputMessage] = useState('');
     const [loading, setLoading] = useState(false);
     const [sending, setSending] = useState(false);
+    const [freshConversationIds, setFreshConversationIds] = useState<Set<string>>(
+        () => new Set(),
+    );
     const messagesEndRef = useRef<HTMLDivElement>(null);
+    const inputRef = useRef<HTMLTextAreaElement>(null);
+    const sendingRef = useRef(false);
+    const seenConversationIdsRef = useRef<Set<string>>(new Set());
+    const initialConversationsLoadedRef = useRef(false);
     const user = getCurrentUser();
+
+    const markConversationFresh = (id: string) => {
+        seenConversationIdsRef.current.add(id);
+        setFreshConversationIds((prev) => new Set(prev).add(id));
+    };
+
+    const resizeInput = () => {
+        const el = inputRef.current;
+        if (!el) return;
+        el.style.height = 'auto';
+        el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
+    };
 
     useEffect(() => {
         loadConversations();
     }, []);
 
     useEffect(() => {
-        if (currentConversation) {
-            if (messagesCache[currentConversation]) {
-                setMessages(messagesCache[currentConversation]);
-            } else {
-                loadMessages(currentConversation);
-            }
-        } else {
+        if (!currentConversation) {
             setMessages([]);
+            return;
+        }
+        // Don't clobber the in-flight stream when conversationReady assigns the new id
+        if (sendingRef.current) return;
+
+        if (messagesCache[currentConversation]) {
+            setMessages(messagesCache[currentConversation]);
+        } else {
+            loadMessages(currentConversation);
         }
     }, [currentConversation]);
 
@@ -54,10 +82,26 @@ const ChatPage: React.FC = () => {
         setLoading(true);
         try {
             const data = await getConversations();
-            setConversations(data);
-            if (data.length > 0 && !currentConversation) {
-                setCurrentConversation(data[0].id);
+            if (!initialConversationsLoadedRef.current) {
+                data.forEach((c: Conversation) =>
+                    seenConversationIdsRef.current.add(c.id),
+                );
+                initialConversationsLoadedRef.current = true;
+            } else {
+                const newcomers = data
+                    .map((c: Conversation) => c.id)
+                    .filter((id: string) => !seenConversationIdsRef.current.has(id));
+                newcomers.forEach((id: string) => seenConversationIdsRef.current.add(id));
+                if (newcomers.length) {
+                    setFreshConversationIds((prev) => {
+                        const next = new Set(prev);
+                        newcomers.forEach((id: string) => next.add(id));
+                        return next;
+                    });
+                }
             }
+            setConversations(data);
+            setCurrentConversation((prev) => prev ?? data[0]?.id ?? null);
         } catch (error) {
             console.error('Error loading conversations:', error);
         } finally {
@@ -73,12 +117,13 @@ const ChatPage: React.FC = () => {
         setLoading(true);
         try {
             const data = await getMessages(conversationId);
+            // Stale fetch from mid-stream — keep the optimistic/streamed messages
+            if (sendingRef.current) return;
             setMessages(data.messages);
-            setMessagesCache(prev => ({
+            setMessagesCache((prev) => ({
                 ...prev,
-                [conversationId]: data.messages
+                [conversationId]: data.messages,
             }));
-
         } catch (error) {
             console.error('Error loading messages:', error);
         } finally {
@@ -90,73 +135,156 @@ const ChatPage: React.FC = () => {
         e.preventDefault();
         if (!inputMessage.trim() || sending) return;
 
+        sendingRef.current = true;
         setSending(true);
         const messageContent = inputMessage;
         setInputMessage('');
+        requestAnimationFrame(() => {
+            if (inputRef.current) {
+                inputRef.current.style.height = 'auto';
+            }
+        });
+
+        const userMessage: Message = {
+            id: `temp-user-${Date.now()}`,
+            role: 'user',
+            content: messageContent,
+            createdAt: new Date().toISOString(),
+        };
+        const assistantId = `temp-assistant-${Date.now()}`;
+        const assistantMessage: Message = {
+            id: assistantId,
+            role: 'assistant',
+            content: '',
+            createdAt: new Date().toISOString(),
+        };
+
+        setMessages((prev) => [...prev, userMessage, assistantMessage]);
+
+        let conversationId = currentConversation;
+        let assistantContent = '';
+        let finalAssistant: Message | null = null;
 
         try {
-            const response = await sendMessage({
-                content: messageContent,
-                conversationId: currentConversation || undefined,
-            });
+            await sendMessageStream(
+                {
+                    content: messageContent,
+                    conversationId: currentConversation || undefined,
+                },
+                {
+                    onConversationReady: (ready) => {
+                        conversationId = ready.conversationId;
+                        setMessagesCache((prev) => ({
+                            ...prev,
+                            [ready.conversationId]: [
+                                userMessage,
+                                { ...assistantMessage, content: assistantContent },
+                            ],
+                        }));
+                        if (!currentConversation) {
+                            setCurrentConversation(ready.conversationId);
+                        }
+                    },
+                    onToken: (token) => {
+                        assistantContent += token;
+                        setMessages((prev) =>
+                            prev.map((msg) =>
+                                msg.id === assistantId
+                                    ? { ...msg, content: assistantContent }
+                                    : msg,
+                            ),
+                        );
+                    },
+                    onDone: (done) => {
+                        conversationId = done.conversationId;
+                        finalAssistant = {
+                            id: done.id,
+                            role: 'assistant',
+                            content: done.content,
+                            createdAt: done.createdAt,
+                        };
+                        assistantContent = done.content;
+                        setMessages((prev) =>
+                            prev.map((msg) =>
+                                msg.id === assistantId ? finalAssistant! : msg,
+                            ),
+                        );
+                        setMessagesCache((prev) => ({
+                            ...prev,
+                            [done.conversationId]: [
+                                ...(prev[done.conversationId] || []).filter(
+                                    (msg) =>
+                                        msg.id !== userMessage.id &&
+                                        msg.id !== assistantId &&
+                                        msg.id !== done.id,
+                                ),
+                                userMessage,
+                                finalAssistant!,
+                            ],
+                        }));
+                        if (!currentConversation) {
+                            setCurrentConversation(done.conversationId);
+                        }
+                        if (done.title) {
+                            if (
+                                !seenConversationIdsRef.current.has(
+                                    done.conversationId,
+                                )
+                            ) {
+                                markConversationFresh(done.conversationId);
+                            }
+                            setConversations((prev) => {
+                                const exists = prev.some(
+                                    (c) => c.id === done.conversationId,
+                                );
+                                if (exists) {
+                                    return prev.map((c) =>
+                                        c.id === done.conversationId
+                                            ? { ...c, title: done.title! }
+                                            : c,
+                                    );
+                                }
+                                return [
+                                    {
+                                        id: done.conversationId,
+                                        title: done.title!,
+                                        lastMessage: done.content,
+                                    },
+                                    ...prev,
+                                ];
+                            });
+                        }
+                    },
+                    onError: (message) => {
+                        console.error('Stream error:', message);
+                        if (!assistantContent) {
+                            assistantContent =
+                                'Desculpe, houve um erro ao gerar a resposta.';
+                            setMessages((prev) =>
+                                prev.map((msg) =>
+                                    msg.id === assistantId
+                                        ? { ...msg, content: assistantContent }
+                                        : msg,
+                                ),
+                            );
+                        }
+                    },
+                },
+            );
 
-            if (!response) {
-                throw new Error('Resposta vazia do servidor');
-            }
-
-            const userMessage = {
-                id: `temp-${Date.now()}`, // ID temporário
-                role: 'user',
-                content: messageContent, // Conteúdo que o usuário digitou
-                createdAt: new Date().toISOString()
-            };
-
-            const newMessage = {
-                id: response.id,
-                role: 'assistant',
-                content: response.content,
-                createdAt: response.createdAt
-            };
-            const conversationId = response.conversationId;
-
-            if (!conversationId) {
-                throw new Error('ID da conversa não encontrado');
-            }
-
-            if (!newMessage) {
-                throw new Error('Mensagem não encontrada na resposta');
-            }
-
-            if (!newMessage.id || !newMessage.role || !newMessage.content) {
-                console.error('Formato inválido da mensagem:', newMessage);
-                throw new Error('Formato da mensagem inválido');
-            }
-
-            if (response.conversationId) {
-                setMessagesCache(prev => ({
-                    ...prev,
-                    [conversationId]: [
-                        ...(prev[conversationId] || []).filter(msg => msg !== undefined),
-                        userMessage, 
-                        newMessage
-                    ]
-                }));
-            }
-
-            setMessages(prev => [
-                ...prev.filter(msg => msg !== undefined),
-                userMessage,
-                newMessage
-            ]);
-
-            if (!currentConversation) {
-                setCurrentConversation(response.conversationId);
+            if (conversationId) {
                 await loadConversations();
             }
         } catch (error) {
             console.error('Error sending message:', error);
             setInputMessage(messageContent);
+            setMessages((prev) =>
+                prev.filter(
+                    (msg) => msg.id !== userMessage.id && msg.id !== assistantId,
+                ),
+            );
         } finally {
+            sendingRef.current = false;
             setSending(false);
         }
     };
@@ -167,27 +295,55 @@ const ChatPage: React.FC = () => {
     };
 
     return (
-        <div className="flex h-screen bg-gray-100">
+        <div className="flex h-screen bg-teal-50/40">
             {/* Sidebar */}
-            <div className="w-80 bg-white border-r flex flex-col">
-                <div className="p-4 border-b">
-                    <div className="flex justify-between items-center">
-                        <h1 className="text-xl font-bold text-gray-800">Memora</h1>
+            <div className="w-80 bg-white border-r border-teal-100 flex flex-col">
+                <div className="p-4 border-b border-teal-100">
+                    <div className="flex justify-between items-center gap-3">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                            <img
+                                src="/favicon.svg"
+                                alt=""
+                                width={32}
+                                height={32}
+                                className="h-8 w-8 shrink-0"
+                            />
+                            <h1 className="font-display text-xl font-semibold tracking-tight text-teal-900">
+                                Memora
+                            </h1>
+                        </div>
                         <button
+                            type="button"
                             onClick={logout}
-                            className="text-sm text-red-600 hover:text-red-800"
+                            aria-label="Sair"
+                            title="Sair"
+                            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-teal-800 hover:bg-teal-50 hover:text-teal-950 transition"
                         >
-                            Sair
+                            <svg
+                                xmlns="http://www.w3.org/2000/svg"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="1.8"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                className="h-5 w-5"
+                                aria-hidden="true"
+                            >
+                                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                                <polyline points="16 17 21 12 16 7" />
+                                <line x1="21" y1="12" x2="9" y2="12" />
+                            </svg>
                         </button>
                     </div>
-                    <p className="text-sm text-gray-500 mt-1">
+                    <p className="text-sm text-gray-500 mt-2">
                         Olá, {user?.firstName}!
                     </p>
                 </div>
 
                 <button
                     onClick={handleNewConversation}
-                    className="m-4 bg-indigo-600 text-white py-2 px-4 rounded-lg hover:bg-indigo-700 transition"
+                    className="m-4 bg-teal-700 text-white py-2 px-4 rounded-lg hover:bg-teal-800 transition"
                 >
                     + Nova Conversa
                 </button>
@@ -200,10 +356,21 @@ const ChatPage: React.FC = () => {
                             <div
                                 key={conv.id}
                                 onClick={() => setCurrentConversation(conv.id)}
-                                className={`p-4 cursor-pointer hover:bg-gray-50 transition border-b ${currentConversation === conv.id ? 'bg-indigo-50 border-l-4 border-l-indigo-600' : ''
-                                    }`}
+                                onAnimationEnd={() => {
+                                    if (!freshConversationIds.has(conv.id)) return;
+                                    setFreshConversationIds((prev) => {
+                                        const next = new Set(prev);
+                                        next.delete(conv.id);
+                                        return next;
+                                    });
+                                }}
+                                className={`p-4 cursor-pointer hover:bg-teal-50/60 transition border-b border-teal-50 ${
+                                    currentConversation === conv.id
+                                        ? 'bg-teal-50 border-l-4 border-l-teal-700'
+                                        : ''
+                                } ${freshConversationIds.has(conv.id) ? 'sidebar-conv-enter' : ''}`}
                             >
-                                <div className="font-medium text-gray-800 truncate">
+                                <div className="font-medium text-teal-950 truncate">
                                     {conv.title || 'Nova conversa'}
                                 </div>
                                 {conv.lastMessage && (
@@ -220,10 +387,11 @@ const ChatPage: React.FC = () => {
             {/* Chat Area */}
             <div className="flex-1 flex flex-col">
                 {/* Header */}
-                <div className="bg-white border-b p-4">
-                    <h2 className="text-lg font-semibold text-gray-800">
+                <div className="bg-white border-b border-teal-100 p-4">
+                    <h2 className="font-display text-lg font-semibold tracking-tight text-teal-900">
                         {currentConversation
-                            ? conversations.find(c => c.id === currentConversation)?.title || 'Conversa'
+                            ? conversations.find((c) => c.id === currentConversation)?.title ||
+                              'Conversa'
                             : 'Nova Conversa'}
                     </h2>
                 </div>
@@ -234,7 +402,16 @@ const ChatPage: React.FC = () => {
                         <div className="text-center text-gray-500">Carregando mensagens...</div>
                     ) : messages.length === 0 ? (
                         <div className="text-center text-gray-500 mt-10">
-                            <p>Envie uma mensagem para começar!</p>
+                            <img
+                                src="/favicon.svg"
+                                alt=""
+                                width={48}
+                                height={48}
+                                className="mx-auto mb-4 h-12 w-12 opacity-80"
+                            />
+                            <p className="font-display text-teal-900">
+                                Envie uma mensagem para começar!
+                            </p>
                             <p className="text-sm mt-2">O Memora lembra do contexto da conversa.</p>
                         </div>
                     ) : (
@@ -244,15 +421,31 @@ const ChatPage: React.FC = () => {
                                 className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
                             >
                                 <div
-                                    className={`max-w-[70%] rounded-lg px-4 py-2 ${msg.role === 'user'
-                                        ? 'bg-indigo-600 text-white'
-                                        : 'bg-white text-gray-800 border'
-                                        }`}
+                                    className={`max-w-[70%] rounded-lg px-4 py-2 ${
+                                        msg.role === 'user'
+                                            ? 'bg-teal-700 text-white'
+                                            : 'bg-white text-gray-800 border border-teal-100'
+                                    }`}
                                 >
-                                    <p className="whitespace-pre-wrap">{msg.content}</p>
+                                    {msg.role === 'assistant' ? (
+                                        <div className="markdown">
+                                            {msg.content ? (
+                                                <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                                                    {msg.content}
+                                                </ReactMarkdown>
+                                            ) : null}
+                                            {sending &&
+                                                msg.id.startsWith('temp-assistant-') && (
+                                                    <span className="ml-0.5 inline-block h-4 w-1.5 animate-pulse bg-teal-700 align-text-bottom" />
+                                                )}
+                                        </div>
+                                    ) : (
+                                        <p className="whitespace-pre-wrap">{msg.content}</p>
+                                    )}
                                     <div
-                                        className={`text-xs mt-1 ${msg.role === 'user' ? 'text-indigo-200' : 'text-gray-400'
-                                            }`}
+                                        className={`text-xs mt-1 ${
+                                            msg.role === 'user' ? 'text-teal-100' : 'text-gray-400'
+                                        }`}
                                     >
                                         {new Date(msg.createdAt).toLocaleTimeString()}
                                     </div>
@@ -260,35 +453,59 @@ const ChatPage: React.FC = () => {
                             </div>
                         ))
                     )}
-                    {sending && (
-                        <div className="flex justify-start">
-                            <div className="bg-white border rounded-lg px-4 py-2 text-gray-400">
-                                Digitando...
-                            </div>
-                        </div>
-                    )}
                     <div ref={messagesEndRef} />
                 </div>
 
                 {/* Input */}
-                <form onSubmit={handleSendMessage} className="p-4 bg-white border-t">
-                    <div className="flex space-x-2">
-                        <input
-                            type="text"
+                <form
+                    onSubmit={handleSendMessage}
+                    className="border-t border-teal-100 bg-white p-4"
+                >
+                    <div className="flex items-end gap-2 rounded-2xl border border-teal-100 bg-teal-50/40 px-3 py-2 focus-within:border-teal-600 focus-within:ring-2 focus-within:ring-teal-600/30">
+                        <textarea
+                            ref={inputRef}
+                            rows={1}
                             value={inputMessage}
-                            onChange={(e) => setInputMessage(e.target.value)}
+                            onChange={(e) => {
+                                setInputMessage(e.target.value);
+                                resizeInput();
+                            }}
+                            onKeyDown={(e) => {
+                                if (e.key === 'Enter' && !e.shiftKey) {
+                                    e.preventDefault();
+                                    e.currentTarget.form?.requestSubmit();
+                                }
+                            }}
                             placeholder="Digite sua mensagem..."
                             disabled={sending}
-                            className="flex-1 px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                            className="max-h-40 min-h-[44px] flex-1 resize-none bg-transparent px-1 py-2.5 text-base leading-6 text-teal-950 placeholder:text-gray-400 focus:outline-none disabled:opacity-60"
                         />
                         <button
                             type="submit"
                             disabled={sending || !inputMessage.trim()}
-                            className="px-6 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed transition"
+                            aria-label="Enviar"
+                            title="Enviar"
+                            className="mb-0.5 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-teal-700 text-white transition hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-40"
                         >
-                            Enviar
+                            <svg
+                                xmlns="http://www.w3.org/2000/svg"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="1.8"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                className="h-5 w-5"
+                                aria-hidden="true"
+                            >
+                                <path d="M22 2L11 13" />
+                                <path d="M22 2L15 22l-4-9-9-4 20-7z" />
+                            </svg>
                         </button>
                     </div>
+                    <p className="mt-2 text-center text-xs text-gray-400">
+                        Enter envia · Shift+Enter quebra linha
+                    </p>
                 </form>
             </div>
         </div>

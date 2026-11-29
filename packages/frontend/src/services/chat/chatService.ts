@@ -5,9 +5,90 @@ export interface SendMessageData {
   conversationId?: string;
 }
 
+export interface StreamHandlers {
+  onConversationReady?: (data: {
+    conversationId: string;
+    userMessageId: string;
+  }) => void;
+  onToken?: (token: string) => void;
+  onDone?: (data: {
+    id: string;
+    content: string;
+    conversationId: string;
+    createdAt: string;
+    title?: string;
+  }) => void;
+  onError?: (message: string) => void;
+}
+
 export const sendMessage = async (data: SendMessageData) => {
   const response = await api.post('/api/chat/send', data);
   return response.data;
+};
+
+export const sendMessageStream = async (
+  data: SendMessageData,
+  handlers: StreamHandlers,
+) => {
+  const token = localStorage.getItem('token');
+  const response = await fetch('/api/chat/send/stream', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'text/event-stream',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify(data),
+  });
+
+  if (!response.ok || !response.body) {
+    throw new Error(`Stream failed (${response.status})`);
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let eventName = 'message';
+
+  const dispatch = (raw: string) => {
+    if (!raw) return;
+    try {
+      const payload = JSON.parse(raw);
+      if (eventName === 'conversationReady')
+        handlers.onConversationReady?.(payload);
+      else if (eventName === 'token') handlers.onToken?.(payload.t ?? '');
+      else if (eventName === 'done') handlers.onDone?.(payload);
+      else if (eventName === 'error') {
+        handlers.onError?.(payload.message ?? 'Erro no stream');
+      }
+    } catch {
+      // ignore malformed chunk
+    }
+  };
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+
+    buffer += decoder.decode(value, { stream: true });
+    const lines = buffer.split('\n');
+    buffer = lines.pop() ?? '';
+
+    for (const line of lines) {
+      const trimmed = line.replace(/\r$/, '');
+      if (!trimmed) {
+        eventName = 'message';
+        continue;
+      }
+      if (trimmed.startsWith('event:')) {
+        eventName = trimmed.slice(6).trim();
+        continue;
+      }
+      if (trimmed.startsWith('data:')) {
+        dispatch(trimmed.slice(5).trim());
+      }
+    }
+  }
 };
 
 export const getConversations = async () => {
@@ -16,6 +97,8 @@ export const getConversations = async () => {
 };
 
 export const getMessages = async (conversationId: string) => {
-  const response = await api.get(`/api/chat/conversations/${conversationId}/messages`);
+  const response = await api.get(
+    `/api/chat/conversations/${conversationId}/messages`,
+  );
   return response.data;
 };
