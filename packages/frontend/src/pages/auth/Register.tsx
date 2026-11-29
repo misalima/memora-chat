@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import axios from 'axios';
 import { register } from '../../services/auth/authService';
 import { ThemeToggle } from '../../components/ThemeToggle';
 import { AuthFooter } from '../../components/AuthFooter';
@@ -26,8 +27,11 @@ const Register: React.FC = () => {
     try {
       await register(form);
       navigate('/login');
-    } catch (err: any) {
-      setError(err.response?.data?.message || 'Erro ao cadastrar');
+    } catch (err: unknown) {
+      const message = axios.isAxiosError<{ message?: string }>(err)
+        ? err.response?.data?.message
+        : undefined;
+      setError(message || 'Erro ao cadastrar');
     } finally {
       setLoading(false);
     }

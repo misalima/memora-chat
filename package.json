@@ -3,19 +3,14 @@
   "version": "1.0.0",
   "description": "Chat com memória de longo prazo usando RAG",
   "private": true,
-  "workspaces": [
-    "packages/backend",
-    "packages/frontend",
-    "packages/shared"
-  ],
   "scripts": {
-    "dev": "concurrently \"npm run dev:backend\" \"npm run dev:frontend\"",
-    "dev:backend": "npm run start:dev --workspace=@memora/backend",
-    "dev:frontend": "npm run dev --workspace=@memora/frontend",
-    "build": "npm run build --workspaces",
-    "build:backend": "npm run build --workspace=@memora/backend",
-    "build:frontend": "npm run build --workspace=@memora/frontend",
-    "build:shared": "npm run build --workspace=shared",
+    "dev": "concurrently \"pnpm run dev:backend\" \"pnpm run dev:frontend\"",
+    "dev:backend": "pnpm --filter @memora/backend start:dev",
+    "dev:frontend": "pnpm --filter @memora/frontend dev",
+    "build": "pnpm -r run build",
+    "build:backend": "pnpm --filter @memora/backend build",
+    "build:frontend": "pnpm --filter @memora/frontend build",
+    "build:shared": "pnpm --filter @memora/shared build",
     "clean": "rm -rf packages/*/node_modules packages/*/dist packages/*/build"
   },
   "devDependencies": {

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import axios from 'axios';
 import { login } from '../../services/auth/authService';
 import { ThemeToggle } from '../../components/ThemeToggle';
 import { AuthFooter } from '../../components/AuthFooter';
@@ -22,8 +23,11 @@ const Login: React.FC = () => {
     try {
       await login({ email, password });
       navigate('/chat');
-    } catch (err: any) {
-      setError(err.response?.data?.message || 'Erro ao fazer login');
+    } catch (err: unknown) {
+      const message = axios.isAxiosError<{ message?: string }>(err)
+        ? err.response?.data?.message
+        : undefined;
+      setError(message || 'Erro ao fazer login');
     } finally {
       setLoading(false);
     }

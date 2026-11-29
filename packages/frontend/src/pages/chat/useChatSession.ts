@@ -43,41 +43,6 @@ export function useChatSession() {
         el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
     };
 
-    useEffect(() => {
-        loadConversations();
-    }, []);
-
-    useEffect(() => {
-        if (!currentConversation) {
-            setMessages([]);
-            return;
-        }
-        // Don't clobber the in-flight stream when conversationReady assigns the new id
-        if (sendingRef.current) return;
-
-        if (messagesCache[currentConversation]) {
-            setMessages(messagesCache[currentConversation]);
-        } else {
-            loadMessages(currentConversation);
-        }
-    }, [currentConversation]);
-
-    useEffect(() => {
-        messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-    }, [messages]);
-
-    useEffect(() => {
-        if (!deleteTarget || deleting) return;
-        const onKeyDown = (event: KeyboardEvent) => {
-            if (event.key === 'Escape') {
-                setDeleteTarget(null);
-                setDeleteError('');
-            }
-        };
-        window.addEventListener('keydown', onKeyDown);
-        return () => window.removeEventListener('keydown', onKeyDown);
-    }, [deleteTarget, deleting]);
-
     const loadConversations = async () => {
         setLoading(true);
         try {
@@ -110,10 +75,6 @@ export function useChatSession() {
     };
 
     const loadMessages = async (conversationId: string) => {
-        if (messagesCache[conversationId]) {
-            setMessages(messagesCache[conversationId]);
-            return;
-        }
         setLoading(true);
         try {
             const data = await getMessages(conversationId);
@@ -130,6 +91,40 @@ export function useChatSession() {
             setLoading(false);
         }
     };
+
+    useEffect(() => {
+        // Next tick: setLoading inside the fetch must not run synchronously in the effect.
+        const id = window.setTimeout(() => {
+            void loadConversations();
+        }, 0);
+        return () => window.clearTimeout(id);
+    }, []);
+
+    useEffect(() => {
+        if (!currentConversation || sendingRef.current) return;
+        if (messagesCache[currentConversation]) return;
+        const conversationId = currentConversation;
+        const id = window.setTimeout(() => {
+            void loadMessages(conversationId);
+        }, 0);
+        return () => window.clearTimeout(id);
+    }, [currentConversation, messagesCache]);
+
+    useEffect(() => {
+        messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }, [messages]);
+
+    useEffect(() => {
+        if (!deleteTarget || deleting) return;
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (event.key === 'Escape') {
+                setDeleteTarget(null);
+                setDeleteError('');
+            }
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, [deleteTarget, deleting]);
 
     const handleSendMessage = async (e: React.FormEvent<HTMLFormElement>) => {
         e.preventDefault();
@@ -295,6 +290,8 @@ export function useChatSession() {
     const openConversation = (id: string) => {
         setCurrentConversation(id);
         setSidebarOpen(false);
+        const cached = messagesCache[id];
+        if (cached) setMessages(cached);
     };
 
     const askDeleteConversation = (event: React.MouseEvent, conversationId: string) => {
@@ -326,8 +323,9 @@ export function useChatSession() {
                 return next;
             });
             setMessagesCache((prev) => {
-                const { [conversationId]: _removed, ...rest } = prev;
-                return rest;
+                const next = { ...prev };
+                delete next[conversationId];
+                return next;
             });
             setConversations((prev) => prev.filter((c) => c.id !== conversationId));
             if (currentConversation === conversationId) {

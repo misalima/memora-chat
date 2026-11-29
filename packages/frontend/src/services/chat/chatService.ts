@@ -21,11 +21,6 @@ export interface StreamHandlers {
   onError?: (message: string) => void;
 }
 
-export const sendMessage = async (data: SendMessageData) => {
-  const response = await api.post('/api/chat/send', data);
-  return response.data;
-};
-
 export const sendMessageStream = async (
   data: SendMessageData,
   handlers: StreamHandlers,

@@ -43,7 +43,7 @@ The three retrievals run in parallel (`Promise.all`). The prompt is built in `Ll
 | LLM | Groq `POST /chat/completions` (default `llama-3.3-70b-versatile`) |
 | Embeddings | Gemini `embedContent` (`gemini-embedding-2`, 1536 dimensions) |
 | Frontend | React 19, Vite 8, React Router 7, Tailwind CSS 4, Axios |
-| Monorepo | npm workspaces (`backend`, `frontend`, `shared` types) |
+| Monorepo | pnpm workspace (`backend`, `frontend`, `shared` types) |
 
 ## Project structure
 
@@ -95,13 +95,13 @@ The frontend calls `/api/*`, and the Vite dev server proxies those requests to `
 ```bash
 git clone https://github.com/misalima/memora-chat.git
 cd memora-chat
-npm install
+pnpm install
 
 cd packages/backend
 cp .env.example .env              # then fill in LLM_API_KEY and EMBEDDING_API_KEY
 docker compose up -d              # Postgres + pgvector on :5432
-npx prisma migrate dev            # applies migrations, enables the vector extension
-npx prisma generate               # generates the client into src/generated/prisma
+pnpm exec prisma migrate dev      # applies migrations, enables the vector extension
+pnpm exec prisma generate         # generates the client into src/generated/prisma
 ```
 
 ### Environment variables (`packages/backend/.env`)
@@ -126,7 +126,7 @@ npx prisma generate               # generates the client into src/generated/pris
 
 ```bash
 # from the repo root: backend (:3000) + frontend (:5173)
-npm run dev
+pnpm dev
 ```
 
 Open http://localhost:5173, create an account, and start chatting.
@@ -135,15 +135,13 @@ Open http://localhost:5173, create an account, and start chatting.
 
 ```bash
 cd packages/backend
-npm test          # unit tests (Jest)
-npm run test:e2e  # e2e (Supertest)
+pnpm test          # unit tests (Jest)
+pnpm test:e2e      # e2e (Supertest)
 ```
 
 ## Roadmap
 
-- Expand the test suite (unit tests for the memory layers)
 - Token-aware context budgeting instead of fixed message counts
-- Streaming responses
 - Document upload and RAG over files
 
 ## What I learned
