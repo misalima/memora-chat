@@ -2,6 +2,7 @@ import {
   Controller,
   Post,
   Get,
+  Delete,
   Body,
   Param,
   UseGuards,
@@ -64,5 +65,10 @@ export class ChatController {
       req.user.userId,
       conversationId,
     );
+  }
+
+  @Delete('conversations/:id')
+  deleteConversation(@Request() req, @Param('id') conversationId: string) {
+    return this.chatService.deleteConversation(req.user.userId, conversationId);
   }
 }

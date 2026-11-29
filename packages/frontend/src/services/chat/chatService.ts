@@ -102,3 +102,8 @@ export const getMessages = async (conversationId: string) => {
   );
   return response.data;
 };
+
+export const deleteConversation = async (conversationId: string) => {
+  const response = await api.delete(`/api/chat/conversations/${conversationId}`);
+  return response.data;
+};

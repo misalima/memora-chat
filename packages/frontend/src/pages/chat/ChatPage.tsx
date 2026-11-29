@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import {
+    deleteConversation,
     getConversations,
     getMessages,
     sendMessageStream,
@@ -30,6 +31,13 @@ const ChatPage: React.FC = () => {
     const [loading, setLoading] = useState(false);
     const [sending, setSending] = useState(false);
     const [sidebarOpen, setSidebarOpen] = useState(false);
+    const [searchQuery, setSearchQuery] = useState('');
+    const [deleteTarget, setDeleteTarget] = useState<{
+        id: string;
+        title: string;
+    } | null>(null);
+    const [deleting, setDeleting] = useState(false);
+    const [deleteError, setDeleteError] = useState('');
     const [freshConversationIds, setFreshConversationIds] = useState<Set<string>>(
         () => new Set(),
     );
@@ -74,6 +82,18 @@ const ChatPage: React.FC = () => {
     useEffect(() => {
         scrollToBottom();
     }, [messages]);
+
+    useEffect(() => {
+        if (!deleteTarget || deleting) return;
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (event.key === 'Escape') {
+                setDeleteTarget(null);
+                setDeleteError('');
+            }
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, [deleteTarget, deleting]);
 
     const scrollToBottom = () => {
         messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -226,35 +246,38 @@ const ChatPage: React.FC = () => {
                         if (!currentConversation) {
                             setCurrentConversation(done.conversationId);
                         }
-                        if (done.title) {
-                            if (
-                                !seenConversationIdsRef.current.has(
-                                    done.conversationId,
-                                )
-                            ) {
-                                markConversationFresh(done.conversationId);
-                            }
-                            setConversations((prev) => {
-                                const exists = prev.some(
-                                    (c) => c.id === done.conversationId,
-                                );
-                                if (exists) {
-                                    return prev.map((c) =>
-                                        c.id === done.conversationId
-                                            ? { ...c, title: done.title! }
-                                            : c,
-                                    );
-                                }
-                                return [
-                                    {
-                                        id: done.conversationId,
-                                        title: done.title!,
-                                        lastMessage: done.content,
-                                    },
-                                    ...prev,
-                                ];
-                            });
+                        if (
+                            done.title &&
+                            !seenConversationIdsRef.current.has(done.conversationId)
+                        ) {
+                            markConversationFresh(done.conversationId);
                         }
+                        setConversations((prev) => {
+                            const exists = prev.some(
+                                (c) => c.id === done.conversationId,
+                            );
+                            if (exists) {
+                                return prev.map((c) =>
+                                    c.id === done.conversationId
+                                        ? {
+                                              ...c,
+                                              ...(done.title
+                                                  ? { title: done.title }
+                                                  : {}),
+                                              lastMessage: done.content,
+                                          }
+                                        : c,
+                                );
+                            }
+                            return [
+                                {
+                                    id: done.conversationId,
+                                    title: done.title || 'Nova conversa',
+                                    lastMessage: done.content,
+                                },
+                                ...prev,
+                            ];
+                        });
                     },
                     onError: (message) => {
                         console.error('Stream error:', message);
@@ -300,6 +323,65 @@ const ChatPage: React.FC = () => {
         setCurrentConversation(id);
         setSidebarOpen(false);
     };
+
+    const askDeleteConversation = (
+        event: React.MouseEvent,
+        conversationId: string,
+    ) => {
+        event.stopPropagation();
+        const title =
+            conversations.find((c) => c.id === conversationId)?.title ||
+            'Nova conversa';
+        setDeleteError('');
+        setDeleteTarget({ id: conversationId, title });
+    };
+
+    const closeDeleteModal = () => {
+        if (deleting) return;
+        setDeleteTarget(null);
+        setDeleteError('');
+    };
+
+    const confirmDeleteConversation = async () => {
+        if (!deleteTarget) return;
+        setDeleting(true);
+        setDeleteError('');
+        const conversationId = deleteTarget.id;
+
+        try {
+            await deleteConversation(conversationId);
+            seenConversationIdsRef.current.delete(conversationId);
+            setFreshConversationIds((prev) => {
+                const next = new Set(prev);
+                next.delete(conversationId);
+                return next;
+            });
+            setMessagesCache((prev) => {
+                const { [conversationId]: _removed, ...rest } = prev;
+                return rest;
+            });
+            setConversations((prev) => prev.filter((c) => c.id !== conversationId));
+            if (currentConversation === conversationId) {
+                setCurrentConversation(null);
+                setMessages([]);
+            }
+            setDeleteTarget(null);
+        } catch (error) {
+            console.error('Error deleting conversation:', error);
+            setDeleteError('Não foi possível excluir a conversa.');
+        } finally {
+            setDeleting(false);
+        }
+    };
+
+    const normalizedSearch = searchQuery.trim().toLowerCase();
+    const filteredConversations = normalizedSearch
+        ? conversations.filter((conv) => {
+              const title = (conv.title || '').toLowerCase();
+              const preview = (conv.lastMessage || '').toLowerCase();
+              return title.includes(normalizedSearch) || preview.includes(normalizedSearch);
+          })
+        : conversations;
 
     const conversationTitle = currentConversation
         ? conversations.find((c) => c.id === currentConversation)?.title || 'Conversa'
@@ -365,16 +447,36 @@ const ChatPage: React.FC = () => {
                 <button
                     type="button"
                     onClick={handleNewConversation}
-                    className="m-4 rounded-lg bg-teal-700 px-4 py-2 text-white transition hover:bg-teal-800"
+                    className="mx-4 mt-4 rounded-lg bg-teal-700 px-4 py-2 text-white transition hover:bg-teal-800"
                 >
                     + Nova Conversa
                 </button>
 
+                <div className="px-4 py-3">
+                    <label className="sr-only" htmlFor="conversation-search">
+                        Buscar conversas
+                    </label>
+                    <input
+                        id="conversation-search"
+                        type="search"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        placeholder="Buscar conversas..."
+                        className="w-full rounded-xl border border-teal-100 bg-teal-50/40 px-3 py-2 text-sm text-teal-950 placeholder:text-gray-400 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/30"
+                    />
+                </div>
+
                 <div className="flex-1 overflow-y-auto">
                     {loading && !conversations.length ? (
                         <div className="mt-4 text-center text-gray-500">Carregando...</div>
+                    ) : filteredConversations.length === 0 ? (
+                        <div className="mt-4 px-4 text-center text-sm text-gray-500">
+                            {normalizedSearch
+                                ? 'Nenhuma conversa encontrada.'
+                                : 'Nenhuma conversa ainda.'}
+                        </div>
                     ) : (
-                        conversations.map((conv) => (
+                        filteredConversations.map((conv) => (
                             <div
                                 key={conv.id}
                                 onClick={() => openConversation(conv.id)}
@@ -386,20 +488,51 @@ const ChatPage: React.FC = () => {
                                         return next;
                                     });
                                 }}
-                                className={`cursor-pointer border-b border-teal-50 p-4 transition hover:bg-teal-50/60 ${
+                                className={`group flex cursor-pointer items-start gap-2 border-b border-teal-50 p-4 transition hover:bg-teal-50/60 ${
                                     currentConversation === conv.id
                                         ? 'border-l-4 border-l-teal-700 bg-teal-50'
                                         : ''
                                 } ${freshConversationIds.has(conv.id) ? 'sidebar-conv-enter' : ''}`}
                             >
-                                <div className="truncate font-medium text-teal-950">
-                                    {conv.title || 'Nova conversa'}
-                                </div>
-                                {conv.lastMessage && (
-                                    <div className="mt-1 truncate text-sm text-gray-500">
-                                        {conv.lastMessage}
+                                <div className="min-w-0 flex-1">
+                                    <div className="truncate font-medium text-teal-950">
+                                        {conv.title || 'Nova conversa'}
                                     </div>
-                                )}
+                                    {conv.lastMessage && (
+                                        <div className="markdown-preview mt-1 text-gray-500">
+                                            <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                                                {conv.lastMessage}
+                                            </ReactMarkdown>
+                                        </div>
+                                    )}
+                                </div>
+                                <button
+                                    type="button"
+                                    aria-label={`Excluir ${conv.title || 'conversa'}`}
+                                    title="Excluir"
+                                    onClick={(event) =>
+                                        askDeleteConversation(event, conv.id)
+                                    }
+                                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-teal-800/50 transition hover:bg-red-50 hover:text-red-600 md:opacity-0 md:group-hover:opacity-100"
+                                >
+                                    <svg
+                                        xmlns="http://www.w3.org/2000/svg"
+                                        viewBox="0 0 24 24"
+                                        fill="none"
+                                        stroke="currentColor"
+                                        strokeWidth="1.8"
+                                        strokeLinecap="round"
+                                        strokeLinejoin="round"
+                                        className="h-4 w-4"
+                                        aria-hidden="true"
+                                    >
+                                        <polyline points="3 6 5 6 21 6" />
+                                        <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                                        <path d="M10 11v6" />
+                                        <path d="M14 11v6" />
+                                        <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+                                    </svg>
+                                </button>
                             </div>
                         ))
                     )}
@@ -556,6 +689,59 @@ const ChatPage: React.FC = () => {
                     </div>
                 </form>
             </div>
+
+            {deleteTarget && (
+                <div className="dialog-backdrop fixed inset-0 z-[60] flex items-end justify-center bg-teal-950/30 p-4 sm:items-center">
+                    <button
+                        type="button"
+                        aria-label="Fechar"
+                        className="absolute inset-0"
+                        onClick={closeDeleteModal}
+                    />
+                    <div
+                        role="dialog"
+                        aria-modal="true"
+                        aria-labelledby="delete-dialog-title"
+                        aria-describedby="delete-dialog-desc"
+                        className="dialog-panel relative w-full max-w-sm rounded-2xl border border-teal-100 bg-white px-8 py-5"
+                    >
+                        <h3
+                            id="delete-dialog-title"
+                            className="font-display text-lg font-semibold tracking-tight text-teal-950"
+                        >
+                            Excluir conversa?
+                        </h3>
+                        <p
+                            id="delete-dialog-desc"
+                            className="mt-2 text-sm leading-relaxed text-gray-600"
+                        >
+                            “{deleteTarget.title}” será removida com todo o histórico. Isso não
+                            pode ser desfeito.
+                        </p>
+                        {deleteError && (
+                            <p className="mt-3 text-sm text-rose-700">{deleteError}</p>
+                        )}
+                        <div className="mt-5 flex justify-end gap-2">
+                            <button
+                                type="button"
+                                onClick={closeDeleteModal}
+                                disabled={deleting}
+                                className="rounded-lg px-3 py-1.5 text-sm text-teal-800 transition hover:bg-teal-50 disabled:opacity-50"
+                            >
+                                Cancelar
+                            </button>
+                            <button
+                                type="button"
+                                onClick={confirmDeleteConversation}
+                                disabled={deleting}
+                                className="rounded-lg px-3 py-1.5 text-sm text-rose-700 transition hover:bg-rose-50 disabled:opacity-50"
+                            >
+                                {deleting ? 'Excluindo...' : 'Excluir'}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
         </div>
     );
 };

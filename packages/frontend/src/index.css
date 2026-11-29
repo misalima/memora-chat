@@ -33,6 +33,87 @@ a {
   animation: sidebar-conv-in 280ms ease-out;
 }
 
+@keyframes dialog-backdrop-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes dialog-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.dialog-backdrop {
+  animation: dialog-backdrop-in 180ms ease-out;
+}
+
+.dialog-panel {
+  animation: dialog-panel-in 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.markdown-preview {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-size: 0.75rem;
+  line-height: 1.35;
+}
+
+.markdown-preview > :first-child {
+  margin-top: 0;
+}
+
+.markdown-preview > :last-child {
+  margin-bottom: 0;
+}
+
+.markdown-preview p,
+.markdown-preview ul,
+.markdown-preview ol,
+.markdown-preview pre,
+.markdown-preview blockquote,
+.markdown-preview h1,
+.markdown-preview h2,
+.markdown-preview h3,
+.markdown-preview h4 {
+  margin: 0;
+}
+
+.markdown-preview ul,
+.markdown-preview ol {
+  padding-left: 1rem;
+}
+
+.markdown-preview a {
+  color: inherit;
+  pointer-events: none;
+  text-decoration: none;
+}
+
+.markdown-preview code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.9em;
+}
+
+.markdown-preview pre {
+  white-space: pre-wrap;
+}
+
+.markdown-preview pre code {
+  font-size: 0.9em;
+}
+
 .markdown {
   font-size: 0.95rem;
   line-height: 1.55;

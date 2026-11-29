@@ -267,7 +267,7 @@ export class ChatService {
       orderBy: { updatedAt: 'desc' },
       include: {
         messages: {
-          orderBy: { createdAt: 'asc' },
+          orderBy: { createdAt: 'desc' },
           take: 1,
         },
       },
@@ -280,5 +280,19 @@ export class ChatService {
       updatedAt: conv.updatedAt,
       lastMessage: conv.messages[0]?.content || null,
     }));
+  }
+
+  async deleteConversation(userId: string, conversationId: string) {
+    const conversation = await this.prisma.conversation.findFirst({
+      where: { id: conversationId, userId },
+      select: { id: true },
+    });
+    if (!conversation) {
+      throw new NotFoundException('Conversation not found');
+    }
+
+    await this.prisma.conversation.delete({ where: { id: conversationId } });
+    this.logger.log(`Conversation ${conversationId} deleted by ${userId}`);
+    return { ok: true };
   }
 }
