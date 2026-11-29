@@ -5,7 +5,7 @@ Memora is a full-stack AI chat app with layered conversational memory. I built i
 ## Features
 
 - **Authentication**: register / login with bcrypt-hashed passwords and JWT (Passport), plus a protected `GET /auth/me`.
-- **Chat with persistent conversations**: messages and conversations are stored in PostgreSQL. A conversation is created on the first message, and its title comes from that first message.
+- **Chat with persistent conversations**: messages and conversations are stored in PostgreSQL. A conversation is created on the first message, and after the first assistant reply the LLM picks a short title from that exchange.
 - **Short-term memory**: the last `MEMORY_SHORT_TERM_LIMIT` (default 10) messages are sent to the LLM in chronological order.
 - **Long-term memory (RAG)**: each user and assistant message is embedded in the background and stored in a `vector(1536)` column with an HNSW index. On every turn, the query is embedded and the top-K (`MEMORY_LONG_TERM_TOP_K`, default 5) most similar messages are fetched by cosine similarity (`<=>`). Only results with similarity >= `MEMORY_SIMILARITY_THRESHOLD` (default 0.5) are kept.
 - **Rolling summary**: once a conversation has `MEMORY_SUMMARY_THRESHOLD` (default 20) unsummarized messages, the LLM writes a summary in the background. The summary is saved and added to later prompts.

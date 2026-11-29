@@ -1,5 +1,5 @@
 import { ConfigService } from '@nestjs/config';
-import { inferenceConfig, inferencePost } from './inference';
+import { deltaFromSseData, inferenceConfig, inferencePost } from './inference';
 
 describe('inference', () => {
   afterEach(() => jest.restoreAllMocks());
@@ -37,6 +37,14 @@ describe('inference', () => {
         headers: expect.objectContaining({ Authorization: 'Bearer k' }),
       }),
     );
+  });
+
+  it('reads content deltas from SSE data lines', () => {
+    expect(deltaFromSseData('[DONE]')).toBeNull();
+    expect(deltaFromSseData('{"choices":[{"delta":{"content":"Oi"}}]}')).toBe(
+      'Oi',
+    );
+    expect(deltaFromSseData('not-json')).toBeNull();
   });
 
   it('maps an aborted request to TIMEOUT', async () => {

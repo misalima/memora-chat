@@ -88,26 +88,157 @@ export class ChatService {
         );
       });
 
-    const messageCount = await this.prisma.message.count({
-      where: { conversationId },
-    });
-
-    if (messageCount === 2) {
-      const newTitle =
-        dto.content.substring(0, 50) + (dto.content.length < 40 ? '...' : '');
-
-      await this.prisma.conversation.update({
-        where: { id: conversationId },
-        data: { title: newTitle },
-      });
-    }
+    const title = await this.maybeSetAiTitle(
+      conversationId,
+      dto.content,
+      responseText,
+    );
 
     return {
       id: assistantMessage.id,
       content: responseText,
       conversationId,
       createdAt: assistantMessage.createdAt,
+      ...(title ? { title } : {}),
     };
+  }
+
+  /**
+   * Same turn as sendMessage, but yields SSE-ready events while the model streams.
+   * Events: conversationReady → token* → done | error
+   */
+  async *streamMessage(
+    userId: string,
+    dto: SendMessageDto,
+  ): AsyncGenerator<{ event: string; data: Record<string, unknown> }> {
+    let conversationId = dto.conversationId;
+
+    if (!conversationId) {
+      const newConversation = await this.prisma.conversation.create({
+        data: {
+          title: `Nova conversa`,
+          userId,
+        },
+      });
+      conversationId = newConversation.id;
+      this.logger.log(`New conversation created with ID: ${conversationId}`);
+    } else {
+      const conversation = await this.prisma.conversation.findFirst({
+        where: { id: conversationId, userId },
+      });
+      if (!conversation) {
+        throw new NotFoundException('Conversation not found');
+      }
+    }
+
+    const userMessage = await this.prisma.message.create({
+      data: {
+        conversationId,
+        userId,
+        role: 'user',
+        content: dto.content,
+      },
+    });
+
+    this.memoryService
+      .persistMessage(userMessage.id, dto.content)
+      .catch((err) => {
+        this.logger.error(`Failed to persist user embedding: ${err.message}`);
+      });
+
+    yield {
+      event: 'conversationReady',
+      data: { conversationId, userMessageId: userMessage.id },
+    };
+
+    const context = await this.memoryService.buildContext(
+      conversationId,
+      dto.content,
+      userMessage.id,
+    );
+
+    let responseText = '';
+    try {
+      for await (const token of this.llmService.streamResponse(
+        dto.content,
+        context,
+      )) {
+        responseText += token;
+        yield { event: 'token', data: { t: token } };
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.logger.error(`Stream LLM error: ${message}`);
+      if (!responseText) {
+        responseText =
+          message.includes('TIMEOUT')
+            ? 'A IA está demorando para responder. Tente novamente em alguns instantes.'
+            : 'Desculpe, estou com problemas técnicos. Tente novamente mais tarde.';
+        yield { event: 'token', data: { t: responseText } };
+      }
+    }
+
+    if (!responseText) {
+      responseText = 'Desculpe, não consegui gerar uma resposta.';
+      yield { event: 'token', data: { t: responseText } };
+    }
+
+    const assistantMessage = await this.prisma.message.create({
+      data: {
+        conversationId,
+        userId,
+        role: 'assistant',
+        content: responseText,
+      },
+    });
+
+    this.memoryService
+      .persistMessage(assistantMessage.id, responseText)
+      .catch((err) => {
+        this.logger.error(
+          `Failed to persist assistant embedding: ${err.message}`,
+        );
+      });
+
+    const title = await this.maybeSetAiTitle(
+      conversationId,
+      dto.content,
+      responseText,
+    );
+
+    yield {
+      event: 'done',
+      data: {
+        id: assistantMessage.id,
+        content: responseText,
+        conversationId,
+        createdAt: assistantMessage.createdAt,
+        ...(title ? { title } : {}),
+      },
+    };
+  }
+
+  /** After the first user+assistant pair, ask the LLM for a short sidebar title. */
+  private async maybeSetAiTitle(
+    conversationId: string,
+    userContent: string,
+    assistantContent: string,
+  ): Promise<string | null> {
+    const messageCount = await this.prisma.message.count({
+      where: { conversationId },
+    });
+    if (messageCount !== 2) return null;
+
+    const title = await this.llmService.generateTitle(
+      userContent,
+      assistantContent,
+    );
+    await this.prisma.conversation.update({
+      where: { id: conversationId },
+      data: { title },
+    });
+    this.logger.log(`Conversation ${conversationId} titled: ${title}`);
+    return title;
   }
 
   async getConversationMessages(userId: string, conversationId: string) {

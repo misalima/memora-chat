@@ -1,9 +1,24 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { MemoryContext } from 'src/memory/interfaces';
-import { InferenceConfig, inferenceConfig, inferencePost } from './inference';
+import {
+  InferenceConfig,
+  inferenceConfig,
+  inferencePost,
+  inferenceStream,
+} from './inference';
 
 type ChatCompletion = { choices?: { message?: { content?: string } }[] };
+
+/** Strip quotes/newlines and keep titles short for the sidebar. */
+export function cleanTitle(raw: string, fallback: string): string {
+  const cleaned = raw
+    .replace(/^["'«»\s]+|["'«»\s]+$/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const title = cleaned || fallback.trim() || 'Nova conversa';
+  return title.length > 60 ? `${title.slice(0, 57).trimEnd()}...` : title;
+}
 
 @Injectable()
 export class LlmService {
@@ -75,6 +90,84 @@ Seja conciso mas completo nas respostas.`;
       return 'Desculpe, estou com problemas técnicos. Tente novamente mais tarde.';
     } finally {
       this.logger.log('Finished processing LLM response');
+    }
+  }
+
+  /** Yields response tokens as the model generates them. */
+  async *streamResponse(
+    userMessage: string,
+    context: MemoryContext,
+  ): AsyncGenerator<string> {
+    this.logger.log(
+      `Streaming response for: ${userMessage.substring(0, 50)}...`,
+    );
+
+    if (!this.inference.enabled) {
+      const mock = this.getMockResponse(userMessage);
+      for (const piece of mock.split(/(\s+)/).filter(Boolean)) {
+        await new Promise((resolve) => setTimeout(resolve, 18));
+        yield piece;
+      }
+      return;
+    }
+
+    const messages = this.buildMessages(userMessage, context);
+    yield* inferenceStream(
+      this.inference,
+      {
+        messages,
+        temperature: 0.7,
+        top_p: 1.0,
+        max_tokens: 500,
+        model: this.model,
+      },
+      45_000,
+    );
+  }
+
+  /** Short sidebar title from the first user + assistant exchange. */
+  async generateTitle(
+    userMessage: string,
+    assistantMessage: string,
+  ): Promise<string> {
+    const fallback = userMessage.slice(0, 60);
+
+    if (!this.inference.enabled) {
+      return cleanTitle(fallback, 'Nova conversa');
+    }
+
+    try {
+      const response = await inferencePost<ChatCompletion>(
+        this.inference,
+        '/chat/completions',
+        {
+          messages: [
+            {
+              role: 'system',
+              content: `Você cria títulos curtos para conversas de chat.
+Responda APENAS com o título, sem aspas e sem pontuação final.
+Máximo de 6 palavras. Use o mesmo idioma das mensagens.`,
+            },
+            {
+              role: 'user',
+              content: `Usuário: ${userMessage}\n\nAssistente: ${assistantMessage}\n\nTítulo:`,
+            },
+          ],
+          temperature: 0.3,
+          max_tokens: 24,
+          model: this.model,
+        },
+        15_000,
+      );
+
+      return cleanTitle(
+        response.choices?.[0]?.message?.content ?? '',
+        fallback,
+      );
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.logger.warn(`Title generation failed: ${message}`);
+      return cleanTitle(fallback, 'Nova conversa');
     }
   }
 
