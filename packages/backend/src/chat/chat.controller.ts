@@ -13,6 +13,7 @@ import type { Response } from 'express';
 import { ChatService } from './chat.service';
 import { SendMessageDto } from './dto/send-message.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import type { AuthenticatedRequest } from '../auth/guards/jwt-auth.guard';
 
 @Controller('chat')
 @UseGuards(JwtAuthGuard)
@@ -20,13 +21,16 @@ export class ChatController {
   constructor(private readonly chatService: ChatService) {}
 
   @Post('send')
-  sendMessage(@Request() req, @Body() dto: SendMessageDto) {
+  sendMessage(
+    @Request() req: AuthenticatedRequest,
+    @Body() dto: SendMessageDto,
+  ) {
     return this.chatService.sendMessage(req.user.userId, dto);
   }
 
   @Post('send/stream')
   async streamMessage(
-    @Request() req,
+    @Request() req: AuthenticatedRequest,
     @Body() dto: SendMessageDto,
     @Res() res: Response,
   ) {
@@ -55,12 +59,15 @@ export class ChatController {
   }
 
   @Get('conversations')
-  getConversations(@Request() req) {
+  getConversations(@Request() req: AuthenticatedRequest) {
     return this.chatService.getUserConversations(req.user.userId);
   }
 
   @Get('conversations/:id/messages')
-  getMessages(@Request() req, @Param('id') conversationId: string) {
+  getMessages(
+    @Request() req: AuthenticatedRequest,
+    @Param('id') conversationId: string,
+  ) {
     return this.chatService.getConversationMessages(
       req.user.userId,
       conversationId,
@@ -68,7 +75,10 @@ export class ChatController {
   }
 
   @Delete('conversations/:id')
-  deleteConversation(@Request() req, @Param('id') conversationId: string) {
+  deleteConversation(
+    @Request() req: AuthenticatedRequest,
+    @Param('id') conversationId: string,
+  ) {
     return this.chatService.deleteConversation(req.user.userId, conversationId);
   }
 }

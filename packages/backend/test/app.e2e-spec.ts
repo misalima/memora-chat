@@ -1,25 +1,77 @@
-import { Test, TestingModule } from '@nestjs/testing';
-import { INestApplication } from '@nestjs/common';
+import { INestApplication, ExecutionContext } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { App } from 'supertest/types';
-import { AppModule } from './../src/app.module';
+import { ChatController } from '../src/chat/chat.controller';
+import { ChatService } from '../src/chat/chat.service';
+import { JwtAuthGuard } from '../src/auth/guards/jwt-auth.guard';
 
-describe('AppController (e2e)', () => {
+describe('Chat (e2e)', () => {
   let app: INestApplication<App>;
+  const chat = {
+    sendMessage: jest.fn().mockResolvedValue({
+      id: 'assistant-msg',
+      content: 'olá',
+      conversationId: 'conv-1',
+      createdAt: '2026-01-01T00:00:00.000Z',
+    }),
+    streamMessage: jest.fn(async function* () {
+      await Promise.resolve();
+      yield { event: 'token', data: { t: 'olá' } };
+      yield {
+        event: 'done',
+        data: { id: 'assistant-msg', content: 'olá', conversationId: 'conv-1' },
+      };
+    }),
+  };
 
   beforeEach(async () => {
-    const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
+    const moduleFixture = await Test.createTestingModule({
+      controllers: [ChatController],
+      providers: [{ provide: ChatService, useValue: chat }],
+    })
+      .overrideGuard(JwtAuthGuard)
+      .useValue({
+        canActivate: (context: ExecutionContext) => {
+          const req = context.switchToHttp().getRequest<{ user?: unknown }>();
+          req.user = { userId: 'user-1' };
+          return true;
+        },
+      })
+      .compile();
 
     app = moduleFixture.createNestApplication();
     await app.init();
   });
 
-  it('/ (GET)', () => {
+  afterEach(async () => {
+    await app.close();
+  });
+
+  it('POST /chat/send returns the assistant reply', () => {
     return request(app.getHttpServer())
-      .get('/')
-      .expect(200)
-      .expect('Hello World!');
+      .post('/chat/send')
+      .send({ content: 'oi' })
+      .expect(201)
+      .expect({
+        id: 'assistant-msg',
+        content: 'olá',
+        conversationId: 'conv-1',
+        createdAt: '2026-01-01T00:00:00.000Z',
+      });
+  });
+
+  it('POST /chat/send/stream emits SSE events', async () => {
+    const response = await request(app.getHttpServer())
+      .post('/chat/send/stream')
+      .send({ content: 'oi' })
+      .expect(201);
+
+    expect(response.text).toContain('event: token');
+    expect(response.text).toContain('data: {"t":"olá"}');
+    expect(response.text).toContain('event: done');
+    expect(chat.streamMessage).toHaveBeenCalledWith('user-1', {
+      content: 'oi',
+    });
   });
 });

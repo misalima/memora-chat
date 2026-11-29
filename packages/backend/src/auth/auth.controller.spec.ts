@@ -1,20 +1,16 @@
-import { Test, TestingModule } from '@nestjs/testing';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 
 describe('AuthController', () => {
-  let controller: AuthController;
+  it('passes the profile id from the authenticated request', async () => {
+    const auth = {
+      getProfile: jest.fn().mockResolvedValue({ id: 'user-1' }),
+    };
+    const controller = new AuthController(auth as unknown as AuthService);
 
-  beforeEach(async () => {
-    const module: TestingModule = await Test.createTestingModule({
-      controllers: [AuthController],
-      providers: [{ provide: AuthService, useValue: {} }],
-    }).compile();
-
-    controller = module.get<AuthController>(AuthController);
-  });
-
-  it('should be defined', () => {
-    expect(controller).toBeDefined();
+    await expect(
+      controller.getProfile({ user: { userId: 'user-1' } }),
+    ).resolves.toEqual({ id: 'user-1' });
+    expect(auth.getProfile).toHaveBeenCalledWith('user-1');
   });
 });

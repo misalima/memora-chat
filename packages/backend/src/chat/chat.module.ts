@@ -12,4 +12,3 @@ import { MemoryModule } from 'src/memory/memory.module';
   exports: [ChatService, LlmModule],
 })
 export class ChatModule {}
-

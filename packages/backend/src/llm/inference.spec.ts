@@ -18,11 +18,14 @@ describe('inference', () => {
   it('posts to the configured base URL and returns the JSON body', async () => {
     const fetchMock = jest.fn().mockResolvedValue({
       ok: true,
-      json: async () => ({ choices: [{ message: { content: 'ok' } }] }),
+      json: () =>
+        Promise.resolve({ choices: [{ message: { content: 'ok' } }] }),
     });
-    global.fetch = fetchMock as unknown as typeof fetch;
+    global.fetch = fetchMock;
 
-    const body = await inferencePost(
+    const body = await inferencePost<{
+      choices: { message: { content: string } }[];
+    }>(
       { baseUrl: 'https://example.test/v1', apiKey: 'k', enabled: true },
       '/chat/completions',
       { model: 'gpt-4.1-mini' },
@@ -30,13 +33,13 @@ describe('inference', () => {
     );
 
     expect(body).toEqual({ choices: [{ message: { content: 'ok' } }] });
-    expect(fetchMock).toHaveBeenCalledWith(
-      'https://example.test/v1/chat/completions',
-      expect.objectContaining({
-        method: 'POST',
-        headers: expect.objectContaining({ Authorization: 'Bearer k' }),
-      }),
-    );
+    const [url, init] = fetchMock.mock.calls[0] as [
+      string,
+      { method: string; headers: Record<string, string> },
+    ];
+    expect(url).toBe('https://example.test/v1/chat/completions');
+    expect(init.method).toBe('POST');
+    expect(init.headers.Authorization).toBe('Bearer k');
   });
 
   it('reads content deltas from SSE data lines', () => {
@@ -50,9 +53,7 @@ describe('inference', () => {
   it('maps an aborted request to TIMEOUT', async () => {
     const timeout = new Error('The operation was aborted');
     timeout.name = 'TimeoutError';
-    global.fetch = jest
-      .fn()
-      .mockRejectedValue(timeout) as unknown as typeof fetch;
+    global.fetch = jest.fn().mockRejectedValue(timeout);
 
     await expect(
       inferencePost(

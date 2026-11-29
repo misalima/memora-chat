@@ -15,92 +15,15 @@ export class ChatService {
   ) {}
 
   async sendMessage(userId: string, dto: SendMessageDto) {
-    let conversationId = dto.conversationId;
+    const { conversationId, context } = await this.beginTurn(userId, dto);
 
-    if (!conversationId) {
-      const newConversation = await this.prisma.conversation.create({
-        data: {
-          title: `Nova conversa`,
-          userId: userId,
-        },
-      });
-      conversationId = newConversation.id;
-      this.logger.log(`New conversation created with ID: ${conversationId}`);
-    } else {
-      const conversation = await this.prisma.conversation.findFirst({
-        where: { id: conversationId, userId },
-      });
-      if (!conversation) {
-        this.logger.error(
-          'Conversation not found or does not belong to the user',
-        );
-        throw new NotFoundException('Conversation not found');
-      }
-    }
-
-    // Save user message
-    const userMessage = await this.prisma.message.create({
-      data: {
-        conversationId,
-        userId,
-        role: 'user',
-        content: dto.content,
-      },
-    });
-    this.logger.log('User message created successfully');
-
-    // Persist user message embedding (fire-and-forget)
-    this.memoryService
-      .persistMessage(userMessage.id, dto.content)
-      .catch((err) => {
-        this.logger.error(`Failed to persist user embedding: ${err.message}`);
-      });
-
-    // Exclude the message just saved — buildMessages appends it as the current turn
-    const context = await this.memoryService.buildContext(
-      conversationId,
-      dto.content,
-      userMessage.id,
-    );
-
-    // Generate LLM response with full memory context
     this.logger.log('Calling LLM API with memory context...');
     const responseText = await this.llmService.generateResponse(
       dto.content,
       context,
     );
 
-    const assistantMessage = await this.prisma.message.create({
-      data: {
-        conversationId: conversationId,
-        userId,
-        role: 'assistant',
-        content: responseText,
-      },
-    });
-
-    // Persist assistant message embedding (fire-and-forget)
-    this.memoryService
-      .persistMessage(assistantMessage.id, responseText)
-      .catch((err) => {
-        this.logger.error(
-          `Failed to persist assistant embedding: ${err.message}`,
-        );
-      });
-
-    const title = await this.maybeSetAiTitle(
-      conversationId,
-      dto.content,
-      responseText,
-    );
-
-    return {
-      id: assistantMessage.id,
-      content: responseText,
-      conversationId,
-      createdAt: assistantMessage.createdAt,
-      ...(title ? { title } : {}),
-    };
+    return this.finishTurn(userId, conversationId, dto.content, responseText);
   }
 
   /**
@@ -111,51 +34,15 @@ export class ChatService {
     userId: string,
     dto: SendMessageDto,
   ): AsyncGenerator<{ event: string; data: Record<string, unknown> }> {
-    let conversationId = dto.conversationId;
-
-    if (!conversationId) {
-      const newConversation = await this.prisma.conversation.create({
-        data: {
-          title: `Nova conversa`,
-          userId,
-        },
-      });
-      conversationId = newConversation.id;
-      this.logger.log(`New conversation created with ID: ${conversationId}`);
-    } else {
-      const conversation = await this.prisma.conversation.findFirst({
-        where: { id: conversationId, userId },
-      });
-      if (!conversation) {
-        throw new NotFoundException('Conversation not found');
-      }
-    }
-
-    const userMessage = await this.prisma.message.create({
-      data: {
-        conversationId,
-        userId,
-        role: 'user',
-        content: dto.content,
-      },
-    });
-
-    this.memoryService
-      .persistMessage(userMessage.id, dto.content)
-      .catch((err) => {
-        this.logger.error(`Failed to persist user embedding: ${err.message}`);
-      });
+    const { conversationId, userMessage, context } = await this.beginTurn(
+      userId,
+      dto,
+    );
 
     yield {
       event: 'conversationReady',
       data: { conversationId, userMessageId: userMessage.id },
     };
-
-    const context = await this.memoryService.buildContext(
-      conversationId,
-      dto.content,
-      userMessage.id,
-    );
 
     let responseText = '';
     try {
@@ -170,10 +57,9 @@ export class ChatService {
       const message = error instanceof Error ? error.message : String(error);
       this.logger.error(`Stream LLM error: ${message}`);
       if (!responseText) {
-        responseText =
-          message.includes('TIMEOUT')
-            ? 'A IA está demorando para responder. Tente novamente em alguns instantes.'
-            : 'Desculpe, estou com problemas técnicos. Tente novamente mais tarde.';
+        responseText = message.includes('TIMEOUT')
+          ? 'A IA está demorando para responder. Tente novamente em alguns instantes.'
+          : 'Desculpe, estou com problemas técnicos. Tente novamente mais tarde.';
         yield { event: 'token', data: { t: responseText } };
       }
     }
@@ -183,6 +69,69 @@ export class ChatService {
       yield { event: 'token', data: { t: responseText } };
     }
 
+    const reply = await this.finishTurn(
+      userId,
+      conversationId,
+      dto.content,
+      responseText,
+    );
+    yield { event: 'done', data: reply };
+  }
+
+  private async beginTurn(userId: string, dto: SendMessageDto) {
+    const conversationId = await this.resolveConversation(
+      userId,
+      dto.conversationId,
+    );
+
+    const userMessage = await this.prisma.message.create({
+      data: {
+        conversationId,
+        userId,
+        role: 'user',
+        content: dto.content,
+      },
+    });
+    this.logger.log('User message created successfully');
+    this.persistEmbedding(userMessage.id, dto.content, 'user');
+
+    // Exclude the message just saved — buildMessages appends it as the current turn
+    const context = await this.memoryService.buildContext(
+      conversationId,
+      dto.content,
+      userMessage.id,
+    );
+
+    return { conversationId, userMessage, context };
+  }
+
+  private async resolveConversation(userId: string, conversationId?: string) {
+    if (!conversationId) {
+      const created = await this.prisma.conversation.create({
+        data: { title: 'Nova conversa', userId },
+      });
+      this.logger.log(`New conversation created with ID: ${created.id}`);
+      return created.id;
+    }
+
+    const conversation = await this.prisma.conversation.findFirst({
+      where: { id: conversationId, userId },
+    });
+    if (!conversation) {
+      this.logger.error(
+        'Conversation not found or does not belong to the user',
+      );
+      throw new NotFoundException('Conversation not found');
+    }
+    return conversation.id;
+  }
+
+  private async finishTurn(
+    userId: string,
+    conversationId: string,
+    userContent: string,
+    responseText: string,
+  ) {
     const assistantMessage = await this.prisma.message.create({
       data: {
         conversationId,
@@ -191,31 +140,28 @@ export class ChatService {
         content: responseText,
       },
     });
-
-    this.memoryService
-      .persistMessage(assistantMessage.id, responseText)
-      .catch((err) => {
-        this.logger.error(
-          `Failed to persist assistant embedding: ${err.message}`,
-        );
-      });
+    this.persistEmbedding(assistantMessage.id, responseText, 'assistant');
 
     const title = await this.maybeSetAiTitle(
       conversationId,
-      dto.content,
+      userContent,
       responseText,
     );
 
-    yield {
-      event: 'done',
-      data: {
-        id: assistantMessage.id,
-        content: responseText,
-        conversationId,
-        createdAt: assistantMessage.createdAt,
-        ...(title ? { title } : {}),
-      },
+    return {
+      id: assistantMessage.id,
+      content: responseText,
+      conversationId,
+      createdAt: assistantMessage.createdAt,
+      ...(title ? { title } : {}),
     };
+  }
+
+  private persistEmbedding(messageId: string, content: string, role: string) {
+    this.memoryService.persistMessage(messageId, content).catch((err) => {
+      const message = err instanceof Error ? err.message : String(err);
+      this.logger.error(`Failed to persist ${role} embedding: ${message}`);
+    });
   }
 
   /** After the first user+assistant pair, ask the LLM for a short sidebar title. */

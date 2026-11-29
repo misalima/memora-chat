@@ -1,30 +1,23 @@
-import { Test, TestingModule } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
 import { LlmService } from './llm.service';
 
 describe('LlmService', () => {
-  let service: LlmService;
+  it('answers from mock mode without calling the network', async () => {
+    const fetchMock = jest.fn();
+    global.fetch = fetchMock;
+    const service = new LlmService({
+      get: (key: string, fallback?: string) =>
+        key === 'LLM_API_KEY' ? '' : fallback,
+    } as unknown as ConfigService);
 
-  beforeEach(async () => {
-    const module: TestingModule = await Test.createTestingModule({
-      providers: [
-        LlmService,
-        {
-          provide: ConfigService,
-          useValue: {
-            get: (key: string, fallback?: string) =>
-              ({ LLM_API_KEY: '', LLM_MODEL: 'llama-3.3-70b-versatile' })[
-                key
-              ] ?? fallback,
-          },
-        },
-      ],
-    }).compile();
+    jest.spyOn(Math, 'random').mockReturnValue(0);
+    const text = await service.generateResponse('qual o seu nome', {
+      summary: null,
+      relevantMessages: [],
+      recentMessages: [],
+    });
 
-    service = module.get<LlmService>(LlmService);
-  });
-
-  it('should be defined', () => {
-    expect(service).toBeDefined();
+    expect(text).toContain('qual o seu nome');
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

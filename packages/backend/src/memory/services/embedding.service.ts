@@ -88,9 +88,9 @@ export class EmbeddingService implements IEmbeddingProvider {
 
         if (attempt === this.maxRetries) {
           this.logger.error(
-            'All embedding retries exhausted, falling back to mock',
+            `Embedding failed after ${this.maxRetries} attempts: ${message}`,
           );
-          return texts.map(() => this.generateMockEmbedding());
+          throw error;
         }
 
         await new Promise((resolve) =>
@@ -99,7 +99,7 @@ export class EmbeddingService implements IEmbeddingProvider {
       }
     }
 
-    return texts.map(() => this.generateMockEmbedding());
+    throw new Error(`Embedding failed after ${this.maxRetries} attempts`);
   }
 
   private async embedOne(text: string): Promise<number[]> {

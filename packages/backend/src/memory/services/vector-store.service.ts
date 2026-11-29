@@ -31,7 +31,9 @@ export class VectorStoreService {
       this.logger.debug(`Saved embedding for message ${messageId}`);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      this.logger.error(`Failed to save embedding for message ${messageId}: ${message}`);
+      this.logger.error(
+        `Failed to save embedding for message ${messageId}: ${message}`,
+      );
       throw error;
     }
   }

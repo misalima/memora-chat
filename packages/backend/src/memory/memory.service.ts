@@ -38,9 +38,12 @@ export class MemoryService {
     this.logger.log(`Building context for conversation ${conversationId}`);
 
     // Fire rolling summary check (non-blocking — don't delay the response)
-    this.rollingSummary.checkAndSummarize(conversationId).catch((err) => {
-      this.logger.error(`Background summary check failed: ${err.message}`);
-    });
+    this.rollingSummary
+      .checkAndSummarize(conversationId)
+      .catch((err: unknown) => {
+        const message = err instanceof Error ? err.message : String(err);
+        this.logger.error(`Background summary check failed: ${message}`);
+      });
 
     // Run all 3 retrieval layers in parallel
     const [recentMessages, relevantMessages, summary] = await Promise.all([

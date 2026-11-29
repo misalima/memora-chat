@@ -2,6 +2,5 @@ node_modules
 # Keep environment variables out of version control
 .env
 
-/generated/prisma
-
-/generated/prisma
+# Prisma client (generated; do not lint or hand-edit)
+src/generated/prisma
