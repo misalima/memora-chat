@@ -8,6 +8,7 @@ import {
     sendMessageStream,
 } from '../../services/chat/chatService';
 import { logout, getCurrentUser } from '../../services/auth/authService';
+import { ThemeToggle } from '../../components/ThemeToggle';
 
 interface Message {
     id: string;
@@ -388,22 +389,22 @@ const ChatPage: React.FC = () => {
         : 'Nova Conversa';
 
     return (
-        <div className="relative flex h-screen bg-teal-50/40">
+        <div className="relative flex h-screen bg-teal-50/40 dark:bg-[#020808]">
             {sidebarOpen && (
                 <button
                     type="button"
                     aria-label="Fechar menu"
-                    className="fixed inset-0 z-40 bg-teal-950/25 md:hidden"
+                    className="fixed inset-0 z-40 bg-teal-950/40 md:hidden"
                     onClick={() => setSidebarOpen(false)}
                 />
             )}
 
             <aside
-                className={`fixed inset-y-0 left-0 z-50 flex w-[min(20rem,85vw)] flex-col border-r border-teal-100 bg-white transition-transform duration-200 md:static md:z-auto md:w-80 md:translate-x-0 ${
+                className={`fixed inset-y-0 left-0 z-50 flex w-[min(20rem,85vw)] flex-col border-r border-teal-100 bg-white transition-transform duration-200 md:static md:z-auto md:w-80 md:translate-x-0 dark:border-white/10 dark:bg-[#020808] ${
                     sidebarOpen ? 'translate-x-0' : '-translate-x-full'
                 }`}
             >
-                <div className="border-b border-teal-100 p-4">
+                <div className="border-b border-teal-100 p-4 dark:border-white/10">
                     <div className="flex items-center justify-between gap-3">
                         <div className="flex min-w-0 items-center gap-2.5">
                             <img
@@ -413,41 +414,46 @@ const ChatPage: React.FC = () => {
                                 height={32}
                                 className="h-8 w-8 shrink-0"
                             />
-                            <h1 className="font-display text-xl font-semibold tracking-tight text-teal-900">
+                            <h1 className="font-display text-xl font-semibold tracking-tight text-teal-900 dark:text-teal-100">
                                 Memora
                             </h1>
                         </div>
-                        <button
-                            type="button"
-                            onClick={logout}
-                            aria-label="Sair"
-                            title="Sair"
-                            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-teal-800 transition hover:bg-teal-50 hover:text-teal-950"
-                        >
-                            <svg
-                                xmlns="http://www.w3.org/2000/svg"
-                                viewBox="0 0 24 24"
-                                fill="none"
-                                stroke="currentColor"
-                                strokeWidth="1.8"
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                className="h-5 w-5"
-                                aria-hidden="true"
+                        <div className="flex items-center gap-1">
+                            <ThemeToggle />
+                            <button
+                                type="button"
+                                onClick={logout}
+                                aria-label="Sair"
+                                title="Sair"
+                                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-teal-800 transition hover:bg-teal-50 hover:text-teal-950 dark:text-teal-200 dark:hover:bg-white/[0.06] dark:hover:text-teal-50"
                             >
-                                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-                                <polyline points="16 17 21 12 16 7" />
-                                <line x1="21" y1="12" x2="9" y2="12" />
-                            </svg>
-                        </button>
+                                <svg
+                                    xmlns="http://www.w3.org/2000/svg"
+                                    viewBox="0 0 24 24"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    strokeWidth="1.8"
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                    className="h-5 w-5"
+                                    aria-hidden="true"
+                                >
+                                    <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                                    <polyline points="16 17 21 12 16 7" />
+                                    <line x1="21" y1="12" x2="9" y2="12" />
+                                </svg>
+                            </button>
+                        </div>
                     </div>
-                    <p className="mt-2 text-sm text-gray-500">Olá, {user?.firstName}!</p>
+                    <p className="mt-2 text-sm text-gray-500 dark:text-teal-300/70">
+                        Olá, {user?.firstName}!
+                    </p>
                 </div>
 
                 <button
                     type="button"
                     onClick={handleNewConversation}
-                    className="mx-4 mt-4 rounded-lg bg-teal-700 px-4 py-2 text-white transition hover:bg-teal-800"
+                    className="mx-4 mt-4 rounded-lg bg-teal-700 px-4 py-2 text-white transition hover:bg-teal-800 dark:bg-teal-600 dark:hover:bg-teal-500"
                 >
                     + Nova Conversa
                 </button>
@@ -462,15 +468,17 @@ const ChatPage: React.FC = () => {
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
                         placeholder="Buscar conversas..."
-                        className="w-full rounded-xl border border-teal-100 bg-teal-50/40 px-3 py-2 text-sm text-teal-950 placeholder:text-gray-400 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/30"
+                        className="w-full rounded-xl border border-teal-100 bg-teal-50/40 px-3 py-2 text-sm text-teal-950 placeholder:text-gray-400 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/30 dark:border-white/10 dark:bg-[#0a1414] dark:text-teal-50 dark:placeholder:text-teal-400/60 dark:focus:border-teal-500 dark:focus:ring-teal-500/30"
                     />
                 </div>
 
                 <div className="flex-1 overflow-y-auto">
                     {loading && !conversations.length ? (
-                        <div className="mt-4 text-center text-gray-500">Carregando...</div>
+                        <div className="mt-4 text-center text-gray-500 dark:text-teal-300/70">
+                            Carregando...
+                        </div>
                     ) : filteredConversations.length === 0 ? (
-                        <div className="mt-4 px-4 text-center text-sm text-gray-500">
+                        <div className="mt-4 px-4 text-center text-sm text-gray-500 dark:text-teal-300/70">
                             {normalizedSearch
                                 ? 'Nenhuma conversa encontrada.'
                                 : 'Nenhuma conversa ainda.'}
@@ -488,18 +496,18 @@ const ChatPage: React.FC = () => {
                                         return next;
                                     });
                                 }}
-                                className={`group flex cursor-pointer items-start gap-2 border-b border-teal-50 p-4 transition hover:bg-teal-50/60 ${
+                                className={`group flex cursor-pointer items-start gap-2 border-b border-teal-50 p-4 transition hover:bg-teal-50/60 dark:border-white/5 dark:hover:bg-white/[0.04] ${
                                     currentConversation === conv.id
-                                        ? 'border-l-4 border-l-teal-700 bg-teal-50'
+                                        ? 'border-l-4 border-l-teal-700 bg-teal-50 dark:border-l-teal-400 dark:bg-white/[0.06]'
                                         : ''
                                 } ${freshConversationIds.has(conv.id) ? 'sidebar-conv-enter' : ''}`}
                             >
                                 <div className="min-w-0 flex-1">
-                                    <div className="truncate font-medium text-teal-950">
+                                    <div className="truncate font-medium text-teal-950 dark:text-teal-50">
                                         {conv.title || 'Nova conversa'}
                                     </div>
                                     {conv.lastMessage && (
-                                        <div className="markdown-preview mt-1 text-gray-500">
+                                        <div className="markdown-preview mt-1 text-gray-500 dark:text-teal-300/70">
                                             <ReactMarkdown remarkPlugins={[remarkGfm]}>
                                                 {conv.lastMessage}
                                             </ReactMarkdown>
@@ -513,7 +521,7 @@ const ChatPage: React.FC = () => {
                                     onClick={(event) =>
                                         askDeleteConversation(event, conv.id)
                                     }
-                                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-teal-800/50 transition hover:bg-red-50 hover:text-red-600 md:opacity-0 md:group-hover:opacity-100"
+                                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-teal-800/50 transition hover:bg-red-50 hover:text-red-600 dark:text-teal-400/50 dark:hover:bg-rose-950/60 dark:hover:text-rose-400 md:opacity-0 md:group-hover:opacity-100"
                                 >
                                     <svg
                                         xmlns="http://www.w3.org/2000/svg"
@@ -540,12 +548,12 @@ const ChatPage: React.FC = () => {
             </aside>
 
             <div className="flex min-w-0 flex-1 flex-col">
-                <div className="flex items-center gap-3 border-b border-teal-100 bg-white px-3 py-3 md:px-4">
+                <div className="flex items-center gap-3 border-b border-teal-100 bg-white px-3 py-3 md:px-4 dark:border-white/10 dark:bg-[#020808]">
                     <button
                         type="button"
                         onClick={() => setSidebarOpen(true)}
                         aria-label="Abrir conversas"
-                        className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-teal-800 transition hover:bg-teal-50 md:hidden"
+                        className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-teal-800 transition hover:bg-teal-50 dark:text-teal-200 dark:hover:bg-white/[0.06] md:hidden"
                     >
                         <svg
                             xmlns="http://www.w3.org/2000/svg"
@@ -562,7 +570,7 @@ const ChatPage: React.FC = () => {
                             <line x1="4" y1="17" x2="20" y2="17" />
                         </svg>
                     </button>
-                    <h2 className="font-display min-w-0 flex-1 truncate text-lg font-semibold tracking-tight text-teal-900">
+                    <h2 className="font-display min-w-0 flex-1 truncate text-lg font-semibold tracking-tight text-teal-900 dark:text-teal-100">
                         {conversationTitle}
                     </h2>
                 </div>
@@ -570,11 +578,11 @@ const ChatPage: React.FC = () => {
                 <div className="flex-1 overflow-y-auto">
                     <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-4 py-6">
                         {loading && !messages.length ? (
-                            <div className="text-center text-gray-500">
+                            <div className="text-center text-gray-500 dark:text-teal-300/70">
                                 Carregando mensagens...
                             </div>
                         ) : messages.length === 0 ? (
-                            <div className="mt-10 text-center text-gray-500">
+                            <div className="mt-10 text-center text-gray-500 dark:text-teal-300/70">
                                 <img
                                     src="/favicon.svg"
                                     alt=""
@@ -582,7 +590,7 @@ const ChatPage: React.FC = () => {
                                     height={48}
                                     className="mx-auto mb-4 h-12 w-12 opacity-80"
                                 />
-                                <p className="font-display text-teal-900">
+                                <p className="font-display text-teal-900 dark:text-teal-100">
                                     Envie uma mensagem para começar!
                                 </p>
                                 <p className="mt-2 text-sm">
@@ -600,8 +608,8 @@ const ChatPage: React.FC = () => {
                                     <div
                                         className={`max-w-[min(100%,36rem)] rounded-2xl px-4 py-2.5 ${
                                             msg.role === 'user'
-                                                ? 'bg-teal-700 text-white'
-                                                : 'border border-teal-100 bg-white text-gray-800'
+                                                ? 'bg-teal-700 text-white dark:bg-teal-600'
+                                                : 'border border-teal-100 bg-white text-gray-800 dark:border-white/10 dark:bg-[#0a1414] dark:text-teal-50'
                                         }`}
                                     >
                                         {msg.role === 'assistant' ? (
@@ -613,7 +621,7 @@ const ChatPage: React.FC = () => {
                                                 ) : null}
                                                 {sending &&
                                                     msg.id.startsWith('temp-assistant-') && (
-                                                        <span className="ml-0.5 inline-block h-4 w-1.5 animate-pulse bg-teal-700 align-text-bottom" />
+                                                        <span className="ml-0.5 inline-block h-4 w-1.5 animate-pulse bg-teal-700 align-text-bottom dark:bg-teal-300" />
                                                     )}
                                             </div>
                                         ) : (
@@ -623,7 +631,7 @@ const ChatPage: React.FC = () => {
                                             className={`mt-1 text-xs ${
                                                 msg.role === 'user'
                                                     ? 'text-teal-100'
-                                                    : 'text-gray-400'
+                                                    : 'text-gray-400 dark:text-teal-400/70'
                                             }`}
                                         >
                                             {new Date(msg.createdAt).toLocaleTimeString()}
@@ -638,10 +646,10 @@ const ChatPage: React.FC = () => {
 
                 <form
                     onSubmit={handleSendMessage}
-                    className="border-t border-teal-100 bg-white"
+                    className="border-t border-teal-100 bg-white dark:border-white/10 dark:bg-[#020808]"
                 >
                     <div className="mx-auto w-full max-w-3xl px-4 py-3">
-                        <div className="flex items-end gap-2 rounded-2xl border border-teal-100 bg-teal-50/40 px-3 py-2 focus-within:border-teal-600 focus-within:ring-2 focus-within:ring-teal-600/30">
+                        <div className="flex items-end gap-2 rounded-2xl border border-teal-100 bg-teal-50/40 px-3 py-2 focus-within:border-teal-600 focus-within:ring-2 focus-within:ring-teal-600/30 dark:border-white/10 dark:bg-[#0a1414] dark:focus-within:border-teal-500 dark:focus-within:ring-teal-500/30">
                             <textarea
                                 ref={inputRef}
                                 rows={1}
@@ -658,14 +666,14 @@ const ChatPage: React.FC = () => {
                                 }}
                                 placeholder="Digite sua mensagem..."
                                 disabled={sending}
-                                className="max-h-40 min-h-[44px] flex-1 resize-none bg-transparent px-1 py-2.5 text-base leading-6 text-teal-950 placeholder:text-gray-400 focus:outline-none disabled:opacity-60"
+                                className="max-h-40 min-h-[44px] flex-1 resize-none bg-transparent px-1 py-2.5 text-base leading-6 text-teal-950 placeholder:text-gray-400 focus:outline-none disabled:opacity-60 dark:text-teal-50 dark:placeholder:text-teal-400/60"
                             />
                             <button
                                 type="submit"
                                 disabled={sending || !inputMessage.trim()}
                                 aria-label="Enviar"
                                 title="Enviar"
-                                className="mb-0.5 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-teal-700 text-white transition hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-40"
+                                className="mb-0.5 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-teal-700 text-white transition hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-teal-600 dark:hover:bg-teal-500"
                             >
                                 <svg
                                     xmlns="http://www.w3.org/2000/svg"
@@ -683,7 +691,7 @@ const ChatPage: React.FC = () => {
                                 </svg>
                             </button>
                         </div>
-                        <p className="mt-2 text-center text-xs text-gray-400">
+                        <p className="mt-2 text-center text-xs text-gray-400 dark:text-teal-400/60">
                             Enter envia · Shift+Enter quebra linha
                         </p>
                     </div>
@@ -691,7 +699,7 @@ const ChatPage: React.FC = () => {
             </div>
 
             {deleteTarget && (
-                <div className="dialog-backdrop fixed inset-0 z-[60] flex items-end justify-center bg-teal-950/30 p-4 sm:items-center">
+                <div className="dialog-backdrop fixed inset-0 z-[60] flex items-end justify-center bg-teal-950/30 p-4 sm:items-center dark:bg-black/70">
                     <button
                         type="button"
                         aria-label="Fechar"
@@ -703,30 +711,32 @@ const ChatPage: React.FC = () => {
                         aria-modal="true"
                         aria-labelledby="delete-dialog-title"
                         aria-describedby="delete-dialog-desc"
-                        className="dialog-panel relative w-full max-w-sm rounded-2xl border border-teal-100 bg-white px-8 py-5"
+                        className="dialog-panel relative w-full max-w-sm rounded-2xl border border-teal-100 bg-white px-8 py-5 dark:border-white/10 dark:bg-[#020808]"
                     >
                         <h3
                             id="delete-dialog-title"
-                            className="font-display text-lg font-semibold tracking-tight text-teal-950"
+                            className="font-display text-lg font-semibold tracking-tight text-teal-950 dark:text-teal-50"
                         >
                             Excluir conversa?
                         </h3>
                         <p
                             id="delete-dialog-desc"
-                            className="mt-2 text-sm leading-relaxed text-gray-600"
+                            className="mt-2 text-sm leading-relaxed text-gray-600 dark:text-teal-200/80"
                         >
                             “{deleteTarget.title}” será removida com todo o histórico. Isso não
                             pode ser desfeito.
                         </p>
                         {deleteError && (
-                            <p className="mt-3 text-sm text-rose-700">{deleteError}</p>
+                            <p className="mt-3 text-sm text-rose-700 dark:text-rose-400">
+                                {deleteError}
+                            </p>
                         )}
                         <div className="mt-5 flex justify-end gap-2">
                             <button
                                 type="button"
                                 onClick={closeDeleteModal}
                                 disabled={deleting}
-                                className="rounded-lg px-3 py-1.5 text-sm text-teal-800 transition hover:bg-teal-50 disabled:opacity-50"
+                                className="rounded-lg px-3 py-1.5 text-sm text-teal-800 transition hover:bg-teal-50 disabled:opacity-50 dark:text-teal-200 dark:hover:bg-white/[0.06]"
                             >
                                 Cancelar
                             </button>
@@ -734,7 +744,7 @@ const ChatPage: React.FC = () => {
                                 type="button"
                                 onClick={confirmDeleteConversation}
                                 disabled={deleting}
-                                className="rounded-lg px-3 py-1.5 text-sm text-rose-700 transition hover:bg-rose-50 disabled:opacity-50"
+                                className="rounded-lg px-3 py-1.5 text-sm text-rose-700 transition hover:bg-rose-50 disabled:opacity-50 dark:text-rose-400 dark:hover:bg-rose-950/50"
                             >
                                 {deleting ? 'Excluindo...' : 'Excluir'}
                             </button>

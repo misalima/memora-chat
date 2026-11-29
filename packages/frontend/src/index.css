@@ -1,6 +1,8 @@
 @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700&family=Source+Sans+3:ital,wght@0,400;0,500;0,600;1,400&display=swap');
 @import 'tailwindcss';
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme {
   --font-sans: 'Source Sans 3', ui-sans-serif, system-ui, sans-serif;
   --font-display: 'Outfit', ui-sans-serif, system-ui, sans-serif;
@@ -11,6 +13,11 @@ body {
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+html.dark {
+  background: #020808;
+  color-scheme: dark;
 }
 
 button,
@@ -148,6 +155,13 @@ a {
   color: #134e4a;
 }
 
+.dark .markdown h1,
+.dark .markdown h2,
+.dark .markdown h3,
+.dark .markdown h4 {
+  color: #99f6e4;
+}
+
 .markdown h1 {
   font-size: 1.25rem;
 }
@@ -176,6 +190,10 @@ a {
   text-underline-offset: 2px;
 }
 
+.dark .markdown a {
+  color: #5eead4;
+}
+
 .markdown code {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 0.875em;
@@ -183,6 +201,12 @@ a {
   border: 1px solid #ccfbf1;
   border-radius: 0.3rem;
   padding: 0.1em 0.35em;
+}
+
+.dark .markdown code {
+  background: #0a1414;
+  border-color: rgba(255, 255, 255, 0.1);
+  color: #ccfbf1;
 }
 
 .markdown pre {
@@ -207,10 +231,19 @@ a {
   color: #475569;
 }
 
+.dark .markdown blockquote {
+  border-left-color: #0f766e;
+  color: #94a3b8;
+}
+
 .markdown hr {
   border: 0;
   border-top: 1px solid #ccfbf1;
   margin: 1em 0;
+}
+
+.dark .markdown hr {
+  border-top-color: #115e59;
 }
 
 .markdown table {
@@ -228,14 +261,28 @@ a {
   text-align: left;
 }
 
+.dark .markdown th,
+.dark .markdown td {
+  border-color: #115e59;
+}
+
 .markdown th {
   background: #f0fdfa;
   font-weight: 600;
   color: #134e4a;
 }
 
+.dark .markdown th {
+  background: #0a1414;
+  color: #99f6e4;
+}
+
 .markdown del {
   color: #64748b;
+}
+
+.dark .markdown del {
+  color: #94a3b8;
 }
 
 .markdown input[type='checkbox'] {
