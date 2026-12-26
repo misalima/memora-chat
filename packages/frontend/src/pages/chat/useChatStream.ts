@@ -12,6 +12,7 @@ import {
   sendMessageStream,
 } from '../../services/chat/chatService';
 import type { Conversation, MemoryMeta, Message } from './types';
+import { MAX_COMPOSER_LENGTH } from './useSpeechDictation';
 
 interface UseChatStreamArgs {
   currentConversation: string | null;
@@ -145,9 +146,15 @@ export function useChatStream({
     onAssistantIdRemap?.(from, to);
   };
 
-  const handleSendMessage = async (e: FormEvent<HTMLFormElement>) => {
+  const handleSendMessage = async (
+    e: FormEvent<HTMLFormElement>,
+    contentOverride?: string,
+  ) => {
     e.preventDefault();
-    if (!inputMessage.trim() || sending) return;
+    const messageContent = (contentOverride ?? inputMessage)
+      .trim()
+      .slice(0, MAX_COMPOSER_LENGTH);
+    if (!messageContent || sending) return;
 
     const sendId = activeSendIdRef.current + 1;
     activeSendIdRef.current = sendId;
@@ -158,7 +165,6 @@ export function useChatStream({
     setErrorMessage(null);
     const abortController = new AbortController();
     abortControllerRef.current = abortController;
-    const messageContent = inputMessage;
     setInputMessage('');
     requestAnimationFrame(() => {
       if (inputRef.current) {
