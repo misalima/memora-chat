@@ -19,7 +19,10 @@ export interface UseSpeechDictationResult {
   interimTranscript: string;
   error: string | null;
   start: () => void;
+  /** Soft stop: ends listening immediately; finals for the open utterance may still arrive. */
   stop: () => void;
+  /** Hard cancel: discards interim text and ignores any late results from this session. */
+  abort: () => void;
   toggle: () => void;
   clearError: () => void;
 }
@@ -56,6 +59,8 @@ export function useSpeechDictation(
 
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const wantListeningRef = useRef(false);
+  const sessionIdRef = useRef(0);
+  const lastFinalIndexRef = useRef(-1);
   const onFinalRef = useRef(onFinalTranscript);
   const langRef = useRef(lang);
 
@@ -69,35 +74,61 @@ export function useSpeechDictation(
 
   const clearError = useCallback(() => setError(null), []);
 
-  const teardown = useCallback(() => {
-    const recognition = recognitionRef.current;
-    recognitionRef.current = null;
-    if (!recognition) return;
-    recognition.onstart = null;
-    recognition.onresult = null;
-    recognition.onerror = null;
-    recognition.onend = null;
-    try {
-      recognition.abort();
-    } catch {
-      // ignore — already stopped
-    }
+  const detachRecognition = useCallback(
+    (recognition: SpeechRecognitionLike) => {
+      recognition.onstart = null;
+      recognition.onresult = null;
+      recognition.onerror = null;
+      recognition.onend = null;
+    },
+    [],
+  );
+
+  const teardown = useCallback(
+    (mode: 'abort' | 'stop' = 'abort') => {
+      const recognition = recognitionRef.current;
+      recognitionRef.current = null;
+      if (!recognition) return;
+      detachRecognition(recognition);
+      try {
+        if (mode === 'stop') {
+          recognition.stop();
+        } else {
+          recognition.abort();
+        }
+      } catch {
+        // ignore — already stopped
+      }
+    },
+    [detachRecognition],
+  );
+
+  const invalidateSession = useCallback(() => {
+    sessionIdRef.current += 1;
+    lastFinalIndexRef.current = -1;
   }, []);
 
   const stop = useCallback(() => {
     wantListeningRef.current = false;
+    // Flip listening off immediately so a rapid second click can restart.
+    setIsListening(false);
     setInterimTranscript('');
     const recognition = recognitionRef.current;
-    if (!recognition) {
-      setIsListening(false);
-      return;
-    }
+    if (!recognition) return;
     try {
       recognition.stop();
     } catch {
-      setIsListening(false);
+      recognitionRef.current = null;
     }
   }, []);
+
+  const abort = useCallback(() => {
+    wantListeningRef.current = false;
+    invalidateSession();
+    setIsListening(false);
+    setInterimTranscript('');
+    teardown('abort');
+  }, [invalidateSession, teardown]);
 
   const start = useCallback(() => {
     const Recognition = getSpeechRecognitionConstructor();
@@ -108,8 +139,11 @@ export function useSpeechDictation(
 
     setError(null);
     wantListeningRef.current = true;
+    invalidateSession();
+    const sessionId = sessionIdRef.current;
+    lastFinalIndexRef.current = -1;
 
-    teardown();
+    teardown('abort');
 
     const recognition = new Recognition();
     recognition.continuous = true;
@@ -118,10 +152,13 @@ export function useSpeechDictation(
     recognition.maxAlternatives = 1;
 
     recognition.onstart = () => {
+      if (sessionIdRef.current !== sessionId) return;
       setIsListening(true);
     };
 
     recognition.onresult = (event: SpeechRecognitionEventLike) => {
+      if (sessionIdRef.current !== sessionId) return;
+
       let interim = '';
       let finalized = '';
 
@@ -129,6 +166,9 @@ export function useSpeechDictation(
         const result = event.results[i];
         const piece = result[0]?.transcript ?? '';
         if (result.isFinal) {
+          // Android Chrome can re-emit the same final index; skip duplicates.
+          if (i <= lastFinalIndexRef.current) continue;
+          lastFinalIndexRef.current = i;
           finalized += piece;
         } else {
           interim += piece;
@@ -144,6 +184,7 @@ export function useSpeechDictation(
     };
 
     recognition.onerror = (event: SpeechRecognitionErrorEventLike) => {
+      if (sessionIdRef.current !== sessionId) return;
       const message = mapRecognitionError(event.error);
       if (message) {
         setError(message);
@@ -159,46 +200,56 @@ export function useSpeechDictation(
     };
 
     recognition.onend = () => {
+      if (sessionIdRef.current !== sessionId) return;
+
       setInterimTranscript('');
       if (wantListeningRef.current) {
         // Chrome ends continuous sessions periodically; restart while desired.
         try {
+          lastFinalIndexRef.current = -1;
           recognition.start();
           return;
         } catch {
+          // InvalidStateError or similar — give up this session.
           wantListeningRef.current = false;
         }
       }
       setIsListening(false);
-      recognitionRef.current = null;
+      if (recognitionRef.current === recognition) {
+        recognitionRef.current = null;
+      }
     };
 
     recognitionRef.current = recognition;
 
     try {
       recognition.start();
+      setIsListening(true);
     } catch {
       wantListeningRef.current = false;
       setIsListening(false);
       recognitionRef.current = null;
       setError('Não foi possível iniciar o ditado. Tente novamente.');
     }
-  }, [teardown]);
+  }, [invalidateSession, teardown]);
 
   const toggle = useCallback(() => {
     if (wantListeningRef.current || isListening) {
       stop();
       return;
     }
+    // After a soft stop, recognition may still be winding down — start()
+    // aborts/replaces it so a rapid second click restarts cleanly.
     start();
   }, [isListening, start, stop]);
 
   useEffect(() => {
     return () => {
       wantListeningRef.current = false;
-      teardown();
+      invalidateSession();
+      teardown('abort');
     };
-  }, [teardown]);
+  }, [invalidateSession, teardown]);
 
   return {
     isSupported,
@@ -207,6 +258,7 @@ export function useSpeechDictation(
     error,
     start,
     stop,
+    abort,
     toggle,
     clearError,
   };
@@ -223,4 +275,9 @@ export function appendDictationSegment(
   if (/\s$/.test(existing)) return `${existing}${next}`;
   if (/^[.,!?;:]/.test(next)) return `${existing}${next}`;
   return `${existing} ${next}`;
+}
+
+/** Combine committed composer text with the live interim transcript. */
+export function combineComposerDraft(value: string, interim: string): string {
+  return appendDictationSegment(value, interim);
 }

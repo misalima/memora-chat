@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react';
 import {
   appendDictationSegment,
+  combineComposerDraft,
   useSpeechDictation,
 } from '../../pages/chat/useSpeechDictation';
 
@@ -12,7 +13,7 @@ interface ChatComposerProps {
   inputRef: React.RefObject<HTMLTextAreaElement | null>;
   onChange: (value: string) => void;
   onResize: () => void;
-  onSubmit: (event: React.FormEvent<HTMLFormElement>) => void;
+  onSubmit: (event: React.FormEvent<HTMLFormElement>, content?: string) => void;
   onStop: () => void;
 }
 
@@ -26,11 +27,11 @@ export function ChatComposer({
   onSubmit,
   onStop,
 }: ChatComposerProps) {
+  // Keep the latest composer text available to final-result callbacks without
+  // waiting for a passive effect (avoids resurrecting already-sent text).
   const valueRef = useRef(value);
-
-  useEffect(() => {
-    valueRef.current = value;
-  }, [value]);
+  // eslint-disable-next-line react-hooks/refs -- intentional sync for speech finals
+  valueRef.current = value;
 
   const handleFinalTranscript = useCallback(
     (segment: string) => {
@@ -47,42 +48,56 @@ export function ChatComposer({
     onFinalTranscript: handleFinalTranscript,
   });
 
-  const { isListening, stop: stopDictation } = dictation;
+  const { isListening, interimTranscript, abort: abortDictation } = dictation;
 
-  // Stop when streaming disables the composer.
+  const draft = combineComposerDraft(value, interimTranscript);
+  const canSend = Boolean(draft.trim());
+
+  // Abort when streaming disables the composer (ignore late finals).
   useEffect(() => {
-    if (sending && isListening) {
-      stopDictation();
+    if (sending) {
+      abortDictation();
     }
-  }, [sending, isListening, stopDictation]);
+  }, [sending, abortDictation]);
 
-  // Stop when switching conversations (including starting a new one).
+  // Abort when switching conversations so late finals never cross threads.
   useEffect(() => {
-    stopDictation();
-  }, [conversationId, stopDictation]);
+    abortDictation();
+  }, [conversationId, abortDictation]);
 
-  // Escape cancels an active dictation session.
+  // Escape cancels dictation and discards interim text.
   useEffect(() => {
     if (!isListening) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.preventDefault();
-        stopDictation();
+        abortDictation();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isListening, stopDictation]);
+  }, [isListening, abortDictation]);
 
   const submitWithDictationStop = (event: React.FormEvent<HTMLFormElement>) => {
-    if (isListening) {
-      stopDictation();
+    const content = combineComposerDraft(
+      valueRef.current,
+      interimTranscript,
+    ).trim();
+    if (!content) {
+      event.preventDefault();
+      return;
     }
-    onSubmit(event);
+
+    // Fold interim into the committed draft, then abort so a late onresult
+    // cannot re-insert already-sent speech after the composer is cleared.
+    valueRef.current = content;
+    onChange(content);
+    abortDictation();
+    onSubmit(event, content);
   };
 
   const showMic = dictation.isSupported;
-  const interim = dictation.interimTranscript.trim();
+  const interim = interimTranscript.trim();
 
   return (
     <form
@@ -113,15 +128,26 @@ export function ChatComposer({
           </div>
         )}
 
-        {isListening && interim ? (
-          <p
-            aria-live="polite"
-            className="mb-2 truncate rounded-xl border border-teal-100 bg-teal-50/60 px-3 py-1.5 text-sm text-teal-800/80 dark:border-white/10 dark:bg-white/[0.04] dark:text-teal-300/80"
-          >
-            <span className="mr-2 inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-rose-500 align-middle motion-reduce:animate-none" />
-            {interim}
-          </p>
-        ) : null}
+        <p
+          aria-live="polite"
+          className={
+            isListening && interim
+              ? 'mb-2 truncate rounded-xl border border-teal-100 bg-teal-50/60 px-3 py-1.5 text-sm text-teal-800/80 dark:border-white/10 dark:bg-white/[0.04] dark:text-teal-300/80'
+              : 'sr-only'
+          }
+        >
+          {isListening && interim ? (
+            <>
+              <span
+                className="mr-2 inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-rose-500 align-middle motion-reduce:animate-none"
+                aria-hidden="true"
+              />
+              {interim}
+            </>
+          ) : (
+            ''
+          )}
+        </p>
 
         <div className="flex items-end gap-2 rounded-2xl border border-teal-100 bg-teal-50/40 px-3 py-2 focus-within:border-teal-600 focus-within:ring-2 focus-within:ring-teal-600/30 dark:border-white/10 dark:bg-[#0a1414] dark:focus-within:border-teal-500 dark:focus-within:ring-teal-500/30">
           <textarea
@@ -129,13 +155,15 @@ export function ChatComposer({
             rows={1}
             value={value}
             onChange={(e) => {
-              onChange(e.target.value);
+              const next = e.target.value;
+              valueRef.current = next;
+              onChange(next);
               onResize();
             }}
             onKeyDown={(e) => {
               if (e.key === 'Enter' && !e.shiftKey) {
                 e.preventDefault();
-                if (!sending) {
+                if (!sending && canSend) {
                   e.currentTarget.form?.requestSubmit();
                 }
               }
@@ -208,7 +236,7 @@ export function ChatComposer({
           ) : (
             <button
               type="submit"
-              disabled={!value.trim()}
+              disabled={!canSend}
               aria-label="Enviar"
               title="Enviar"
               className="mb-0.5 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-teal-700 text-white transition hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-teal-600 dark:hover:bg-teal-500"

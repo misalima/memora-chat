@@ -145,9 +145,13 @@ export function useChatStream({
     onAssistantIdRemap?.(from, to);
   };
 
-  const handleSendMessage = async (e: FormEvent<HTMLFormElement>) => {
+  const handleSendMessage = async (
+    e: FormEvent<HTMLFormElement>,
+    contentOverride?: string,
+  ) => {
     e.preventDefault();
-    if (!inputMessage.trim() || sending) return;
+    const messageContent = (contentOverride ?? inputMessage).trim();
+    if (!messageContent || sending) return;
 
     const sendId = activeSendIdRef.current + 1;
     activeSendIdRef.current = sendId;
@@ -158,7 +162,6 @@ export function useChatStream({
     setErrorMessage(null);
     const abortController = new AbortController();
     abortControllerRef.current = abortController;
-    const messageContent = inputMessage;
     setInputMessage('');
     requestAnimationFrame(() => {
       if (inputRef.current) {
