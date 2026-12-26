@@ -12,7 +12,7 @@ interface MessageListProps {
   firstName?: string;
   endRef: React.RefObject<HTMLDivElement | null>;
   memoryByAssistantId: Record<string, MemoryMeta>;
-  selectedMemory: MemoryMeta | null;
+  selectedAssistantId: string | null;
   memoryPanelOpen: boolean;
   onToggleMemory: (assistantId: string, trigger: HTMLElement) => void;
   onPickSuggestion: (text: string) => void;
@@ -25,7 +25,7 @@ export function MessageList({
   firstName,
   endRef,
   memoryByAssistantId,
-  selectedMemory,
+  selectedAssistantId,
   memoryPanelOpen,
   onToggleMemory,
   onPickSuggestion,
@@ -55,7 +55,7 @@ export function MessageList({
                   sending={sending}
                   memory={memoryByAssistantId[msg.id]}
                   memoryPanelOpen={memoryPanelOpen}
-                  selectedMemory={selectedMemory}
+                  selectedAssistantId={selectedAssistantId}
                   onOpenMemory={onToggleMemory}
                 />
               </div>

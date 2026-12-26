@@ -11,8 +11,8 @@ import { useMemoryPanel } from './useMemoryPanel';
 
 const ChatPage: React.FC = () => {
   const user = getCurrentUser();
-  const chat = useChatSession();
   const memoryPanel = useMemoryPanel();
+  const chat = useChatSession(memoryPanel.remapAssistantId);
   const selectedMemory = memoryPanel.selectedAssistantId
     ? (chat.memoryByAssistantId[memoryPanel.selectedAssistantId] ?? null)
     : null;
@@ -38,6 +38,18 @@ const ChatPage: React.FC = () => {
     // Close when switching conversations; close is stable.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chat.currentConversation]);
+
+  useEffect(() => {
+    if (
+      memoryPanel.open &&
+      memoryPanel.selectedAssistantId &&
+      !selectedMemory
+    ) {
+      memoryPanel.close();
+    }
+    // Drop the panel if its assistant id lost memory metadata.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [memoryPanel.open, memoryPanel.selectedAssistantId, selectedMemory]);
 
   return (
     <div className="relative flex h-dvh bg-teal-50/40 dark:bg-[#020808]">
@@ -90,7 +102,7 @@ const ChatPage: React.FC = () => {
           firstName={user?.firstName}
           endRef={chat.messagesEndRef}
           memoryByAssistantId={chat.memoryByAssistantId}
-          selectedMemory={selectedMemory}
+          selectedAssistantId={memoryPanel.selectedAssistantId}
           memoryPanelOpen={memoryPanel.open}
           onToggleMemory={memoryPanel.toggleFor}
           onPickSuggestion={pickSuggestion}

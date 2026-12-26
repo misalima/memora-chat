@@ -9,7 +9,7 @@ interface MessageItemProps {
   sending: boolean;
   memory?: MemoryMeta;
   memoryPanelOpen: boolean;
-  selectedMemory: MemoryMeta | null;
+  selectedAssistantId: string | null;
   onOpenMemory: (assistantId: string, trigger: HTMLElement) => void;
 }
 
@@ -25,7 +25,7 @@ export function MessageItem({
   sending,
   memory,
   memoryPanelOpen,
-  selectedMemory,
+  selectedAssistantId,
   onOpenMemory,
 }: MessageItemProps) {
   const showChip = message.role === 'assistant' && shouldShowMemoryChip(memory);
@@ -81,7 +81,7 @@ export function MessageItem({
           {showChip && memory ? (
             <MemoryChip
               memory={memory}
-              active={memoryPanelOpen && selectedMemory === memory}
+              active={memoryPanelOpen && selectedAssistantId === message.id}
               onClick={(event) => onOpenMemory(message.id, event.currentTarget)}
             />
           ) : (

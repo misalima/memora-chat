@@ -31,11 +31,17 @@ export function useMemoryPanel() {
     [close, open, openFor, selectedAssistantId],
   );
 
+  const remapAssistantId = useCallback((from: string, to: string) => {
+    if (from === to) return;
+    setSelectedAssistantId((current) => (current === from ? to : current));
+  }, []);
+
   return {
     open,
     selectedAssistantId,
     openFor,
     close,
     toggleFor,
+    remapAssistantId,
   };
 }

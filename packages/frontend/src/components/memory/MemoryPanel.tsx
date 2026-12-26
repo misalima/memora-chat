@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { MemoryMeta } from '../../pages/chat/types';
 import { ExcerptCard } from './ExcerptCard';
 
@@ -59,25 +59,14 @@ function PanelBody({ memory }: { memory: MemoryMeta }) {
   );
 }
 
-export function MemoryPanel({ memory, open, onClose }: MemoryPanelProps) {
-  const closeButtonRef = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, onClose]);
-
-  useEffect(() => {
-    if (open) closeButtonRef.current?.focus();
-  }, [open]);
-
-  if (!open || !memory) return null;
-
-  const header = (
+function PanelHeader({
+  onClose,
+  closeButtonRef,
+}: {
+  onClose: () => void;
+  closeButtonRef: React.RefObject<HTMLButtonElement | null>;
+}) {
+  return (
     <div className="flex items-center justify-between gap-3 border-b border-teal-100 px-4 py-3 dark:border-white/10">
       <h2 className="font-display text-base font-semibold text-teal-900 dark:text-teal-100">
         Contexto usado
@@ -105,35 +94,75 @@ export function MemoryPanel({ memory, open, onClose }: MemoryPanelProps) {
       </button>
     </div>
   );
+}
 
-  return (
-    <>
+function useIsLargeScreen() {
+  const [isLarge, setIsLarge] = useState(() =>
+    typeof window !== 'undefined'
+      ? window.matchMedia('(min-width: 1024px)').matches
+      : true,
+  );
+
+  useEffect(() => {
+    const media = window.matchMedia('(min-width: 1024px)');
+    const onChange = () => setIsLarge(media.matches);
+    onChange();
+    media.addEventListener('change', onChange);
+    return () => media.removeEventListener('change', onChange);
+  }, []);
+
+  return isLarge;
+}
+
+export function MemoryPanel({ memory, open, onClose }: MemoryPanelProps) {
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const isLargeScreen = useIsLargeScreen();
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
+
+  useEffect(() => {
+    if (open) closeButtonRef.current?.focus();
+  }, [open, isLargeScreen]);
+
+  if (!open || !memory) return null;
+
+  if (isLargeScreen) {
+    return (
       <aside
         role="complementary"
         aria-label="Contexto usado"
-        className="hidden h-full w-80 shrink-0 flex-col border-l border-teal-100 bg-white lg:flex dark:border-white/10 dark:bg-[#020808]"
+        className="flex h-full w-80 shrink-0 flex-col border-l border-teal-100 bg-white dark:border-white/10 dark:bg-[#020808]"
       >
-        {header}
+        <PanelHeader onClose={onClose} closeButtonRef={closeButtonRef} />
         <PanelBody memory={memory} />
       </aside>
+    );
+  }
 
-      <div className="lg:hidden">
-        <button
-          type="button"
-          aria-label="Fechar painel de contexto"
-          className="fixed inset-0 z-40 bg-teal-950/40"
-          onClick={onClose}
-        />
-        <aside
-          role="dialog"
-          aria-modal="true"
-          aria-label="Contexto usado"
-          className="fixed inset-y-0 right-0 z-50 flex w-[min(24rem,90vw)] flex-col border-l border-teal-100 bg-white dark:border-white/10 dark:bg-[#020808]"
-        >
-          {header}
-          <PanelBody memory={memory} />
-        </aside>
-      </div>
-    </>
+  return (
+    <div>
+      <button
+        type="button"
+        aria-label="Fechar painel de contexto"
+        className="fixed inset-0 z-40 bg-teal-950/40"
+        onClick={onClose}
+      />
+      <aside
+        role="dialog"
+        aria-modal="true"
+        aria-label="Contexto usado"
+        className="fixed inset-y-0 right-0 z-50 flex w-[min(24rem,90vw)] flex-col border-l border-teal-100 bg-white dark:border-white/10 dark:bg-[#020808]"
+      >
+        <PanelHeader onClose={onClose} closeButtonRef={closeButtonRef} />
+        <PanelBody memory={memory} />
+      </aside>
+    </div>
   );
 }

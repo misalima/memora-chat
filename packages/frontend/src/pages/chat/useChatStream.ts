@@ -25,6 +25,7 @@ interface UseChatStreamArgs {
   loadConversations: () => Promise<void>;
   setErrorMessage: (message: string | null) => void;
   setLoading: (loading: boolean) => void;
+  onAssistantIdRemap?: (from: string, to: string) => void;
 }
 
 export function useChatStream({
@@ -39,6 +40,7 @@ export function useChatStream({
   loadConversations,
   setErrorMessage,
   setLoading,
+  onAssistantIdRemap,
 }: UseChatStreamArgs) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [inputMessage, setInputMessage] = useState('');
@@ -120,6 +122,27 @@ export function useChatStream({
     if (currentConversationRef.current === conversationId) {
       setMessages(updater);
     }
+  };
+
+  const dropMemory = (assistantId: string) => {
+    setMemoryByAssistantId((prev) => {
+      if (!(assistantId in prev)) return prev;
+      const next = { ...prev };
+      delete next[assistantId];
+      return next;
+    });
+  };
+
+  const moveMemory = (from: string, to: string) => {
+    if (from === to) return;
+    setMemoryByAssistantId((prev) => {
+      const current = prev[from];
+      if (!current) return prev;
+      const next = { ...prev, [to]: current };
+      delete next[from];
+      return next;
+    });
+    onAssistantIdRemap?.(from, to);
   };
 
   const handleSendMessage = async (e: FormEvent<HTMLFormElement>) => {
@@ -237,11 +260,7 @@ export function useChatStream({
             assistantContent = done.content;
             sendingRef.current = false;
             setSending(false);
-            setMemoryByAssistantId((prev) => {
-              const current = prev[assistantId];
-              if (!current) return prev;
-              return { ...prev, [done.id]: current };
-            });
+            moveMemory(assistantId, done.id);
             if (currentConversationRef.current === done.conversationId) {
               setMessages((prev) =>
                 prev.map((msg) =>
@@ -304,12 +323,7 @@ export function useChatStream({
             if (!isActiveSend()) return;
             console.error('Stream error:', message);
             setErrorMessage(message);
-            setMemoryByAssistantId((prev) => {
-              if (!(assistantId in prev)) return prev;
-              const next = { ...prev };
-              delete next[assistantId];
-              return next;
-            });
+            dropMemory(assistantId);
             updateStreamingMessages(
               streamingConversationIdRef.current,
               (prev) => prev.filter((msg) => msg.id !== assistantId),
@@ -328,7 +342,10 @@ export function useChatStream({
         (error instanceof DOMException && error.name === 'AbortError') ||
         (error instanceof Error && error.name === 'AbortError');
       if (aborted) {
+        let stoppedId: string | null = null;
+        const stoppedContent = assistantContent;
         if (!assistantContent) {
+          dropMemory(assistantId);
           updateStreamingMessages(streamingConversationIdRef.current, (prev) =>
             prev.filter((msg) => msg.id !== assistantId),
           );
@@ -336,11 +353,11 @@ export function useChatStream({
             setMessages((prev) => prev.filter((msg) => msg.id !== assistantId));
           }
         } else {
-          const stoppedId = `stopped-${Date.now()}`;
+          stoppedId = `stopped-${Date.now()}`;
           const stoppedMessage: Message = {
             id: stoppedId,
             role: 'assistant',
-            content: assistantContent,
+            content: stoppedContent,
             createdAt: new Date().toISOString(),
           };
           updateStreamingMessages(streamingConversationIdRef.current, (prev) =>
@@ -353,16 +370,41 @@ export function useChatStream({
               ),
             );
           }
-          setMemoryByAssistantId((prev) => {
-            const current = prev[assistantId];
-            if (!current) return prev;
-            return { ...prev, [stoppedId]: current };
-          });
+          moveMemory(assistantId, stoppedId);
         }
         const reloadId = conversationId ?? streamingConversationIdRef.current;
         if (reloadId) {
+          const memoryKeyToRemap = stoppedId;
           window.setTimeout(() => {
-            void loadMessages(reloadId);
+            if (!isActiveSend()) return;
+            void (async () => {
+              try {
+                const data = await getMessages(reloadId);
+                if (!isActiveSend()) return;
+                const serverMessages = data.messages as Message[];
+                setMessagesCache((prev) => ({
+                  ...prev,
+                  [reloadId]: serverMessages,
+                }));
+                if (currentConversationRef.current === reloadId) {
+                  setMessages(serverMessages);
+                }
+                if (memoryKeyToRemap && stoppedContent) {
+                  const match = [...serverMessages]
+                    .reverse()
+                    .find(
+                      (msg) =>
+                        msg.role === 'assistant' &&
+                        msg.content === stoppedContent,
+                    );
+                  if (match) {
+                    moveMemory(memoryKeyToRemap, match.id);
+                  }
+                }
+              } catch (reloadError) {
+                console.error('Error reloading after stop:', reloadError);
+              }
+            })();
           }, 250);
         }
         return;
@@ -372,12 +414,7 @@ export function useChatStream({
         return;
       }
       setInputMessage(messageContent);
-      setMemoryByAssistantId((prev) => {
-        if (!(assistantId in prev)) return prev;
-        const next = { ...prev };
-        delete next[assistantId];
-        return next;
-      });
+      dropMemory(assistantId);
       setErrorMessage(
         'Não foi possível enviar a mensagem. Verifique sua conexão e tente novamente.',
       );
