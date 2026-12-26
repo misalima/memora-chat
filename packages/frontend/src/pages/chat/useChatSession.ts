@@ -74,6 +74,7 @@ export function useChatSession() {
     conversations: conversationsState.conversations,
     currentConversation: conversationsState.currentConversation,
     messages: stream.messages,
+    memoryByAssistantId: stream.memoryByAssistantId,
     inputMessage: stream.inputMessage,
     setInputMessage: stream.setInputMessage,
     loading,

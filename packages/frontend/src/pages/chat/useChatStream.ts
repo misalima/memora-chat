@@ -11,7 +11,7 @@ import {
   getMessages,
   sendMessageStream,
 } from '../../services/chat/chatService';
-import type { Conversation, Message } from './types';
+import type { Conversation, MemoryMeta, Message } from './types';
 
 interface UseChatStreamArgs {
   currentConversation: string | null;
@@ -43,6 +43,9 @@ export function useChatStream({
   const [messages, setMessages] = useState<Message[]>([]);
   const [inputMessage, setInputMessage] = useState('');
   const [sending, setSending] = useState(false);
+  const [memoryByAssistantId, setMemoryByAssistantId] = useState<
+    Record<string, MemoryMeta>
+  >({});
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const sendingRef = useRef(false);
@@ -168,6 +171,13 @@ export function useChatStream({
           conversationId: currentConversation || undefined,
         },
         {
+          onMemory: (memory) => {
+            if (!isActiveSend()) return;
+            setMemoryByAssistantId((prev) => ({
+              ...prev,
+              [assistantId]: memory,
+            }));
+          },
           onConversationReady: (ready) => {
             if (!isActiveSend()) return;
             conversationId = ready.conversationId;
@@ -224,6 +234,11 @@ export function useChatStream({
             assistantContent = done.content;
             sendingRef.current = false;
             setSending(false);
+            setMemoryByAssistantId((prev) => {
+              const current = prev[assistantId];
+              if (!current) return prev;
+              return { ...prev, [done.id]: current };
+            });
             if (currentConversationRef.current === done.conversationId) {
               setMessages((prev) =>
                 prev.map((msg) =>
@@ -284,6 +299,12 @@ export function useChatStream({
             if (!isActiveSend()) return;
             console.error('Stream error:', message);
             setErrorMessage(message);
+            setMemoryByAssistantId((prev) => {
+              if (!(assistantId in prev)) return prev;
+              const next = { ...prev };
+              delete next[assistantId];
+              return next;
+            });
             updateStreamingMessages(
               streamingConversationIdRef.current,
               (prev) => prev.filter((msg) => msg.id !== assistantId),
@@ -302,6 +323,12 @@ export function useChatStream({
         return;
       }
       setInputMessage(messageContent);
+      setMemoryByAssistantId((prev) => {
+        if (!(assistantId in prev)) return prev;
+        const next = { ...prev };
+        delete next[assistantId];
+        return next;
+      });
       setErrorMessage(
         'Não foi possível enviar a mensagem. Verifique sua conexão e tente novamente.',
       );
@@ -339,5 +366,6 @@ export function useChatStream({
     inputRef,
     resizeInput,
     messagesEndRef,
+    memoryByAssistantId,
   };
 }

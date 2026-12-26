@@ -1,14 +1,35 @@
+import { useEffect, useRef } from 'react';
 import { getCurrentUser } from '../../services/auth/authService';
 import { ChatComposer } from '../../components/chat/ChatComposer';
 import { ConversationSidebar } from '../../components/chat/ConversationSidebar';
 import { DeleteConversationDialog } from '../../components/chat/DeleteConversationDialog';
 import { ErrorBanner } from '../../components/chat/ErrorBanner';
 import { MessageList } from '../../components/chat/MessageList';
+import { MemoryPanel } from '../../components/memory/MemoryPanel';
 import { useChatSession } from './useChatSession';
+import { useMemoryPanel } from './useMemoryPanel';
 
 const ChatPage: React.FC = () => {
   const user = getCurrentUser();
   const chat = useChatSession();
+  const memoryPanel = useMemoryPanel();
+  const selectedMemory = memoryPanel.selectedAssistantId
+    ? (chat.memoryByAssistantId[memoryPanel.selectedAssistantId] ?? null)
+    : null;
+  const previousConversationRef = useRef(chat.currentConversation);
+
+  useEffect(() => {
+    const previous = previousConversationRef.current;
+    previousConversationRef.current = chat.currentConversation;
+    const switchedExisting =
+      previous !== null && previous !== chat.currentConversation;
+    const startedNew = previous !== null && chat.currentConversation === null;
+    if (switchedExisting || startedNew) {
+      memoryPanel.close();
+    }
+    // Close when switching conversations; close is stable.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chat.currentConversation]);
 
   return (
     <div className="relative flex h-screen bg-teal-50/40 dark:bg-[#020808]">
@@ -59,6 +80,11 @@ const ChatPage: React.FC = () => {
           loading={chat.loading}
           sending={chat.sending}
           endRef={chat.messagesEndRef}
+          memoryByAssistantId={chat.memoryByAssistantId}
+          selectedMemoryId={memoryPanel.selectedAssistantId}
+          selectedMemory={selectedMemory}
+          memoryPanelOpen={memoryPanel.open}
+          onToggleMemory={memoryPanel.toggleFor}
         />
 
         {chat.errorMessage && (
@@ -77,6 +103,12 @@ const ChatPage: React.FC = () => {
           onSubmit={chat.handleSendMessage}
         />
       </div>
+
+      <MemoryPanel
+        memory={selectedMemory}
+        open={memoryPanel.open}
+        onClose={memoryPanel.close}
+      />
 
       {chat.deleteTarget && (
         <DeleteConversationDialog
