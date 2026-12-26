@@ -6,12 +6,15 @@ import { DeleteConversationDialog } from '../../components/chat/DeleteConversati
 import { ErrorBanner } from '../../components/chat/ErrorBanner';
 import { MessageList } from '../../components/chat/MessageList';
 import { MemoryPanel } from '../../components/memory/MemoryPanel';
+import { SavedMemoriesDialog } from '../../components/memory/SavedMemoriesDialog';
 import { useChatSession } from './useChatSession';
 import { useMemoryPanel } from './useMemoryPanel';
+import { useUserMemories } from './useUserMemories';
 
 const ChatPage: React.FC = () => {
   const user = getCurrentUser();
   const memoryPanel = useMemoryPanel();
+  const userMemories = useUserMemories();
   const chat = useChatSession(memoryPanel.remapAssistantId);
   const selectedMemory = memoryPanel.selectedAssistantId
     ? (chat.memoryByAssistantId[memoryPanel.selectedAssistantId] ?? null)
@@ -60,11 +63,13 @@ const ChatPage: React.FC = () => {
         conversations={chat.conversations}
         currentConversationId={chat.currentConversation}
         freshIds={chat.freshConversationIds}
+        memoryCount={userMemories.total}
         onClose={() => chat.setSidebarOpen(false)}
         onNew={chat.handleNewConversation}
         onOpen={chat.openConversation}
         onAskDelete={chat.askDeleteConversation}
         onFreshEnd={chat.clearFresh}
+        onOpenMemories={(trigger) => userMemories.openDialog(trigger)}
       />
 
       <div className="flex min-w-0 flex-1 flex-col">
@@ -130,7 +135,28 @@ const ChatPage: React.FC = () => {
         memory={selectedMemory}
         open={memoryPanel.open}
         onClose={memoryPanel.close}
+        onManageMemories={() => {
+          memoryPanel.close();
+          userMemories.openDialog();
+        }}
       />
+
+      {userMemories.open && (
+        <SavedMemoriesDialog
+          open={userMemories.open}
+          memories={userMemories.memories}
+          loading={userMemories.loading}
+          error={userMemories.error}
+          actionError={userMemories.actionError}
+          liveMessage={userMemories.liveMessage}
+          onClearLiveMessage={userMemories.clearLiveMessage}
+          onClose={userMemories.closeDialog}
+          onRetry={() => void userMemories.refresh()}
+          onEdit={userMemories.edit}
+          onDelete={userMemories.remove}
+          onClearAll={userMemories.clearAll}
+        />
+      )}
 
       {chat.deleteTarget && (
         <DeleteConversationDialog

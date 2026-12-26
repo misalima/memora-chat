@@ -1,6 +1,6 @@
 import type { MouseEvent } from 'react';
 import type { MemoryMeta } from '../../pages/chat/types';
-import { memoryChipLabel } from './memoryChipLabel';
+import { memoryChipDetails, memoryChipLabel } from './memoryChipLabel';
 
 interface MemoryChipProps {
   memory: MemoryMeta;
@@ -10,15 +10,7 @@ interface MemoryChipProps {
 
 export function MemoryChip({ memory, active, onClick }: MemoryChipProps) {
   const label = memoryChipLabel(memory);
-  const excerptCount = memory.excerpts.length;
-  const details = [
-    excerptCount > 0
-      ? `${excerptCount} ${excerptCount === 1 ? 'trecho' : 'trechos'}`
-      : null,
-    memory.summaryUsed ? 'resumo ativo' : null,
-  ]
-    .filter(Boolean)
-    .join(', ');
+  const details = memoryChipDetails(memory);
 
   return (
     <button

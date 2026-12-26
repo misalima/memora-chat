@@ -13,6 +13,7 @@ const emptyContext = {
   summary: null,
   relevantMessages: [],
   recentMessages: [],
+  userMemories: [],
 };
 
 describe('LlmService', () => {

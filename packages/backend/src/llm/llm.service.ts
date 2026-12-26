@@ -10,9 +10,11 @@ import {
 } from './inference';
 import { LlmError, LLM_ERROR_MESSAGES } from './llm-error';
 import {
+  buildMemoryExtractionUserPrompt,
   buildMessages,
   buildSummaryUserPrompt,
   buildTitleUserPrompt,
+  MEMORY_EXTRACTION_SYSTEM_PROMPT,
   SUMMARY_SYSTEM_PROMPT,
   TITLE_SYSTEM_PROMPT,
 } from './prompts';
@@ -46,6 +48,10 @@ export class LlmService {
     } else {
       this.logger.warn('LLM_API_KEY not configured, using mock mode');
     }
+  }
+
+  get isMock(): boolean {
+    return !this.inference.enabled;
   }
 
   /**
@@ -230,6 +236,50 @@ export class LlmService {
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       this.logger.error(`Summary generation failed: ${message}`);
+      return null;
+    }
+  }
+
+  /**
+   * Returns the raw model output for durable-fact extraction, or null in mock
+   * mode or on failure. Never throws.
+   */
+  async extractMemoryOperations(
+    existing: Array<{ id: string; category: string; content: string }>,
+    userMessage: string,
+  ): Promise<string | null> {
+    if (!this.inference.enabled) {
+      this.logger.debug('Memory extraction skipped: LLM mock mode');
+      return null;
+    }
+
+    try {
+      const response = await inferencePost<ChatCompletion>(
+        this.inference,
+        '/chat/completions',
+        {
+          messages: [
+            {
+              role: 'system',
+              content: MEMORY_EXTRACTION_SYSTEM_PROMPT,
+            },
+            {
+              role: 'user',
+              content: buildMemoryExtractionUserPrompt(existing, userMessage),
+            },
+          ],
+          temperature: 0,
+          max_tokens: 400,
+          model: this.model,
+          response_format: { type: 'json_object' },
+        },
+        20_000,
+      );
+
+      return response.choices?.[0]?.message?.content?.trim() ?? null;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.logger.warn(`Memory extraction LLM call failed: ${message}`);
       return null;
     }
   }

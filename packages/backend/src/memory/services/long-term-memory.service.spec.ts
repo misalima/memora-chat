@@ -1,22 +1,17 @@
 import { ConfigService } from '@nestjs/config';
 import { LongTermMemoryService } from './long-term-memory.service';
-import { EmbeddingService } from './embedding.service';
 import { VectorStoreService } from './vector-store.service';
 
 function setup() {
-  const embedding = {
-    generateEmbedding: jest.fn().mockResolvedValue([0.1, 0.2]),
-  };
   const vectorStore = { searchSimilar: jest.fn() };
   const config = {
     get: () => undefined,
   };
   const service = new LongTermMemoryService(
-    embedding as unknown as EmbeddingService,
     vectorStore as unknown as VectorStoreService,
     config as unknown as ConfigService,
   );
-  return { service, embedding, vectorStore };
+  return { service, vectorStore };
 }
 
 const row = (similarity: number, content: string) => ({
@@ -30,15 +25,17 @@ const row = (similarity: number, content: string) => ({
 
 describe('LongTermMemoryService', () => {
   it('keeps only matches at or above the similarity threshold', async () => {
-    const { service, embedding, vectorStore } = setup();
+    const { service, vectorStore } = setup();
     vectorStore.searchSimilar.mockResolvedValue([
       row(0.8, 'gatos'),
       row(0.49, 'clima'),
     ]);
 
-    const relevant = await service.retrieveRelevantContext('felinos', 'conv-1');
+    const relevant = await service.retrieveRelevantContext(
+      'conv-1',
+      [0.1, 0.2],
+    );
 
-    expect(embedding.generateEmbedding).toHaveBeenCalledWith('felinos');
     expect(vectorStore.searchSimilar).toHaveBeenCalledWith(
       [0.1, 0.2],
       'conv-1',
@@ -60,7 +57,7 @@ describe('LongTermMemoryService', () => {
     const { service, vectorStore } = setup();
     vectorStore.searchSimilar.mockResolvedValue([]);
 
-    await service.retrieveRelevantContext('felinos', 'conv-1', 'msg-current');
+    await service.retrieveRelevantContext('conv-1', [0.1, 0.2], 'msg-current');
 
     expect(vectorStore.searchSimilar).toHaveBeenCalledWith(
       [0.1, 0.2],
@@ -73,12 +70,11 @@ describe('LongTermMemoryService', () => {
     );
   });
 
-  it('returns no excerpts when the query embedding fails', async () => {
-    const { service, embedding, vectorStore } = setup();
-    embedding.generateEmbedding.mockRejectedValue(new Error('gemini down'));
+  it('returns no excerpts when the query embedding is null', async () => {
+    const { service, vectorStore } = setup();
 
     await expect(
-      service.retrieveRelevantContext('felinos', 'conv-1'),
+      service.retrieveRelevantContext('conv-1', null),
     ).resolves.toEqual([]);
     expect(vectorStore.searchSimilar).not.toHaveBeenCalled();
   });

@@ -14,11 +14,13 @@ interface ConversationSidebarProps {
   conversations: Conversation[];
   currentConversationId: string | null;
   freshIds: Set<string>;
+  memoryCount: number;
   onClose: () => void;
   onNew: () => void;
   onOpen: (id: string) => void;
   onAskDelete: (event: React.MouseEvent, id: string) => void;
   onFreshEnd: (id: string) => void;
+  onOpenMemories: (trigger: HTMLButtonElement) => void;
 }
 
 export function ConversationSidebar({
@@ -28,11 +30,13 @@ export function ConversationSidebar({
   conversations,
   currentConversationId,
   freshIds,
+  memoryCount,
   onClose,
   onNew,
   onOpen,
   onAskDelete,
   onFreshEnd,
+  onOpenMemories,
 }: ConversationSidebarProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const normalizedSearch = searchQuery.trim().toLowerCase();
@@ -207,6 +211,39 @@ export function ConversationSidebar({
               </section>
             ))
           )}
+        </div>
+
+        <div className="border-t border-teal-100 p-3 dark:border-white/10">
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            onClick={(event) => {
+              onClose();
+              onOpenMemories(event.currentTarget);
+            }}
+            className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-teal-900 transition hover:bg-teal-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600/40 dark:text-teal-100 dark:hover:bg-white/[0.06]"
+          >
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="h-4 w-4 shrink-0"
+              aria-hidden="true"
+            >
+              <path d="M12 2a7 7 0 0 0-7 7c0 3.5 2.5 6.4 5.8 7l.2 4h2l.2-4A7 7 0 0 0 12 2z" />
+              <path d="M9 22h6" />
+            </svg>
+            <span className="flex-1">Memórias</span>
+            {memoryCount > 0 && (
+              <span className="rounded-full bg-teal-50 px-2 text-xs text-teal-800 dark:bg-white/[0.06] dark:text-teal-200">
+                {memoryCount}
+              </span>
+            )}
+          </button>
         </div>
       </aside>
     </>

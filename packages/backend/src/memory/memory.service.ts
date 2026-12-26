@@ -5,12 +5,14 @@ import { LongTermMemoryService } from './services/long-term-memory.service';
 import { RollingSummaryService } from './services/rolling-summary.service';
 import { EmbeddingService } from './services/embedding.service';
 import { VectorStoreService } from './services/vector-store.service';
+import { UserMemoryService } from './user-memory/user-memory.service';
 
 /**
- * Orchestrator that assembles conversation context from all 3 memory layers:
+ * Orchestrator that assembles conversation context from all 4 memory layers:
  *   1. Short-term (recent messages)
  *   2. Long-term / RAG (semantically similar past messages)
  *   3. Rolling Summary (compressed history)
+ *   4. User memories (durable facts across conversations)
  *
  * Also handles persisting new messages as embeddings for future retrieval.
  */
@@ -24,13 +26,15 @@ export class MemoryService {
     private rollingSummary: RollingSummaryService,
     private embeddingService: EmbeddingService,
     private vectorStore: VectorStoreService,
+    private userMemory: UserMemoryService,
   ) {}
 
   /**
    * Builds the full memory context for a conversation turn.
-   * Runs the 3 retrievals in parallel for performance.
+   * Generates the query embedding once and runs the 4 retrievals in parallel.
    */
   async buildContext(
+    userId: string,
     conversationId: string,
     currentQuery: string,
     excludeMessageId?: string,
@@ -45,25 +49,41 @@ export class MemoryService {
         this.logger.error(`Background summary check failed: ${message}`);
       });
 
-    // Run all 3 retrieval layers in parallel
-    const [recentMessages, relevantMessages, summary] = await Promise.all([
-      this.shortTermMemory.getRecentMessages(conversationId, excludeMessageId),
-      this.longTermMemory.retrieveRelevantContext(
-        currentQuery,
-        conversationId,
-        excludeMessageId,
-      ),
-      this.rollingSummary.getLatestSummary(conversationId),
-    ]);
+    const queryEmbedding = this.embeddingService.isMock
+      ? null
+      : await this.embeddingService
+          .generateEmbedding(currentQuery)
+          .catch((error: unknown) => {
+            const message =
+              error instanceof Error ? error.message : String(error);
+            this.logger.error(`Query embedding failed: ${message}`);
+            return null;
+          });
+
+    const [recentMessages, relevantMessages, summary, userMemories] =
+      await Promise.all([
+        this.shortTermMemory.getRecentMessages(
+          conversationId,
+          excludeMessageId,
+        ),
+        this.longTermMemory.retrieveRelevantContext(
+          conversationId,
+          queryEmbedding,
+          excludeMessageId,
+        ),
+        this.rollingSummary.getLatestSummary(conversationId),
+        this.userMemory.retrieveForPrompt(userId, queryEmbedding),
+      ]);
 
     this.logger.log(
-      `Context built — recent: ${recentMessages.length}, relevant: ${relevantMessages.length}, summary: ${summary ? 'yes' : 'no'}`,
+      `Context built — recent: ${recentMessages.length}, relevant: ${relevantMessages.length}, summary: ${summary ? 'yes' : 'no'}, userMemories: ${userMemories.length}`,
     );
 
     return {
       summary,
       relevantMessages,
       recentMessages,
+      userMemories,
     };
   }
 

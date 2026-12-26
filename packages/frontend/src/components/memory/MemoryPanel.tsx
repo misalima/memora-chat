@@ -1,16 +1,52 @@
 import { useEffect, useRef, useState } from 'react';
 import type { MemoryMeta } from '../../pages/chat/types';
 import { ExcerptCard } from './ExcerptCard';
+import { UserMemoryCard } from './UserMemoryCard';
 
 interface MemoryPanelProps {
   memory: MemoryMeta | null;
   open: boolean;
   onClose: () => void;
+  onManageMemories?: () => void;
 }
 
-function PanelBody({ memory }: { memory: MemoryMeta }) {
+function PanelBody({
+  memory,
+  onManageMemories,
+}: {
+  memory: MemoryMeta;
+  onManageMemories?: () => void;
+}) {
+  const userMemories = memory.userMemories ?? [];
+
   return (
     <div className="flex flex-1 flex-col gap-5 overflow-y-auto px-4 py-4">
+      <section>
+        <h3 className="font-display text-sm font-semibold text-teal-900 dark:text-teal-100">
+          Memória do usuário
+        </h3>
+        {userMemories.length > 0 ? (
+          <div className="mt-2 flex flex-col gap-2">
+            {userMemories.map((fact) => (
+              <UserMemoryCard key={fact.id} memory={fact} />
+            ))}
+          </div>
+        ) : (
+          <p className="mt-1 text-sm text-teal-800/80 dark:text-teal-300/70">
+            Nenhum fato salvo sobre você foi usado nesta resposta.
+          </p>
+        )}
+        {onManageMemories && (
+          <button
+            type="button"
+            onClick={onManageMemories}
+            className="mt-3 text-sm font-medium text-teal-700 underline-offset-2 hover:underline dark:text-teal-300"
+          >
+            Gerenciar memórias
+          </button>
+        )}
+      </section>
+
       <section>
         <h3 className="font-display text-sm font-semibold text-teal-900 dark:text-teal-100">
           Janela recente
@@ -53,7 +89,8 @@ function PanelBody({ memory }: { memory: MemoryMeta }) {
       </section>
 
       <p className="text-xs text-teal-800/70 dark:text-teal-400/70">
-        Trechos com similaridade abaixo de 0,5 são descartados.
+        Trechos com similaridade abaixo de 0,5 são descartados. Fatos do perfil
+        vêm de conversas anteriores.
       </p>
     </div>
   );
@@ -114,7 +151,12 @@ function useIsLargeScreen() {
   return isLarge;
 }
 
-export function MemoryPanel({ memory, open, onClose }: MemoryPanelProps) {
+export function MemoryPanel({
+  memory,
+  open,
+  onClose,
+  onManageMemories,
+}: MemoryPanelProps) {
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const isLargeScreen = useIsLargeScreen();
 
@@ -141,7 +183,7 @@ export function MemoryPanel({ memory, open, onClose }: MemoryPanelProps) {
         className="flex h-full w-80 shrink-0 flex-col border-l border-teal-100 bg-white dark:border-white/10 dark:bg-[#020808]"
       >
         <PanelHeader onClose={onClose} closeButtonRef={closeButtonRef} />
-        <PanelBody memory={memory} />
+        <PanelBody memory={memory} onManageMemories={onManageMemories} />
       </aside>
     );
   }
@@ -161,7 +203,7 @@ export function MemoryPanel({ memory, open, onClose }: MemoryPanelProps) {
         className="fixed inset-y-0 right-0 z-50 flex w-[min(24rem,90vw)] flex-col border-l border-teal-100 bg-white dark:border-white/10 dark:bg-[#020808]"
       >
         <PanelHeader onClose={onClose} closeButtonRef={closeButtonRef} />
-        <PanelBody memory={memory} />
+        <PanelBody memory={memory} onManageMemories={onManageMemories} />
       </aside>
     </div>
   );
