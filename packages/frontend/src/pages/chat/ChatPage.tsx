@@ -81,7 +81,6 @@ const ChatPage: React.FC = () => {
           sending={chat.sending}
           endRef={chat.messagesEndRef}
           memoryByAssistantId={chat.memoryByAssistantId}
-          selectedMemoryId={memoryPanel.selectedAssistantId}
           selectedMemory={selectedMemory}
           memoryPanelOpen={memoryPanel.open}
           onToggleMemory={memoryPanel.toggleFor}
