@@ -10,3 +10,20 @@ export interface Conversation {
   title: string;
   lastMessage: string | null;
 }
+
+export interface MemoryExcerpt {
+  id: string;
+  role: 'user' | 'assistant';
+  snippet: string;
+  similarity: number;
+  createdAt: string;
+}
+
+export interface MemoryMeta {
+  conversationId: string;
+  userMessageId: string;
+  shortTermCount: number;
+  summaryUsed: boolean;
+  summaryPreview: string | null;
+  excerpts: MemoryExcerpt[];
+}

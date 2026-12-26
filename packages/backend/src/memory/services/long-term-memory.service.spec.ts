@@ -47,6 +47,7 @@ describe('LongTermMemoryService', () => {
     );
     expect(relevant).toEqual([
       {
+        messageId: 'gatos',
         content: 'gatos',
         role: 'user',
         similarity: 0.8,

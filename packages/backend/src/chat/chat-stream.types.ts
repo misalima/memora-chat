@@ -1,6 +1,7 @@
 import { NotFoundException } from '@nestjs/common';
 import { InferenceError } from 'src/llm/inference';
 import { LlmError, LLM_ERROR_MESSAGES } from 'src/llm/llm-error';
+import type { MemoryMeta } from './memory-meta';
 
 export type ChatStreamErrorCode =
   'timeout' | 'provider_error' | 'empty' | 'not_found' | 'internal';
@@ -10,6 +11,7 @@ export type ChatStreamEvent =
       event: 'conversationReady';
       data: { conversationId: string; userMessageId: string };
     }
+  | { event: 'memory'; data: MemoryMeta }
   | { event: 'token'; data: { t: string } }
   | {
       event: 'done';

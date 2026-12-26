@@ -16,6 +16,7 @@ export interface MemoryContext {
 }
 
 export interface RelevantMessage {
+  messageId: string;
   content: string;
   role: MessageRole;
   similarity: number;
@@ -23,6 +24,7 @@ export interface RelevantMessage {
 }
 
 export interface RecentMessage {
+  id: string;
   role: MessageRole;
   content: string;
 }

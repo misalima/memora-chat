@@ -6,6 +6,7 @@ describe('buildMessages', () => {
       summary: 'falou de gatos',
       relevantMessages: [
         {
+          messageId: 'old-1',
           content: 'gosto de felinos',
           role: 'user',
           similarity: 0.9,
@@ -13,8 +14,8 @@ describe('buildMessages', () => {
         },
       ],
       recentMessages: [
-        { role: 'user', content: 'oi' },
-        { role: 'assistant', content: 'olá' },
+        { id: 'm1', role: 'user', content: 'oi' },
+        { id: 'm2', role: 'assistant', content: 'olá' },
       ],
     });
 

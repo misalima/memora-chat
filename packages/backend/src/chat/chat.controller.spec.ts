@@ -27,6 +27,17 @@ describe('ChatController', () => {
         event: 'conversationReady',
         data: { conversationId: 'conv-1', userMessageId: 'user-msg' },
       };
+      yield {
+        event: 'memory',
+        data: {
+          conversationId: 'conv-1',
+          userMessageId: 'user-msg',
+          shortTermCount: 2,
+          summaryUsed: false,
+          summaryPreview: null,
+          excerpts: [],
+        },
+      };
       yield { event: 'token', data: { t: 'olá' } };
       yield {
         event: 'done',
@@ -62,6 +73,9 @@ describe('ChatController', () => {
       [
         'event: conversationReady',
         'data: {"conversationId":"conv-1","userMessageId":"user-msg"}',
+        '',
+        'event: memory',
+        'data: {"conversationId":"conv-1","userMessageId":"user-msg","shortTermCount":2,"summaryUsed":false,"summaryPreview":null,"excerpts":[]}',
         '',
         'event: token',
         'data: {"t":"olá"}',
