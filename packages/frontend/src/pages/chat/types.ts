@@ -5,6 +5,18 @@ export interface Message {
   createdAt: string;
 }
 
+export interface ConversationMessagesPage {
+  messages: Message[];
+  nextCursor: string | null;
+  hasMore: boolean;
+}
+
+export const EMPTY_MESSAGES_PAGE: ConversationMessagesPage = {
+  messages: [],
+  nextCursor: null,
+  hasMore: false,
+};
+
 export interface Conversation {
   id: string;
   title: string;

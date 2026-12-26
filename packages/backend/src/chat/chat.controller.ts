@@ -5,6 +5,7 @@ import {
   Delete,
   Body,
   Param,
+  Query,
   UseGuards,
   Request,
   Res,
@@ -13,6 +14,7 @@ import {
 import type { Response } from 'express';
 import { ChatService } from './chat.service';
 import { SendMessageDto } from './dto/send-message.dto';
+import { GetMessagesQueryDto } from './dto/get-messages-query.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import type { AuthenticatedRequest } from '../auth/guards/jwt-auth.guard';
 import {
@@ -87,10 +89,12 @@ export class ChatController {
   getMessages(
     @Request() req: AuthenticatedRequest,
     @Param('id') conversationId: string,
+    @Query() query: GetMessagesQueryDto,
   ) {
     return this.chatService.getConversationMessages(
       req.user.userId,
       conversationId,
+      query,
     );
   }
 

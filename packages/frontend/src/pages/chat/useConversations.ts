@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { getConversations } from '../../services/chat/chatService';
+import type { MessagesCache } from './messagesCache';
 import type { Conversation, Message } from './types';
 
 export function useConversations(onLoadError: (message: string) => void) {
@@ -7,9 +8,7 @@ export function useConversations(onLoadError: (message: string) => void) {
   const [currentConversation, setCurrentConversation] = useState<string | null>(
     null,
   );
-  const [messagesCache, setMessagesCache] = useState<Record<string, Message[]>>(
-    {},
-  );
+  const [messagesCache, setMessagesCache] = useState<MessagesCache>({});
   const [freshConversationIds, setFreshConversationIds] = useState<Set<string>>(
     () => new Set(),
   );
@@ -70,7 +69,7 @@ export function useConversations(onLoadError: (message: string) => void) {
     onShowMessages: (messages: Message[] | undefined) => void,
   ) => {
     setCurrentConversation(id);
-    onShowMessages(messagesCache[id]);
+    onShowMessages(messagesCache[id]?.messages);
   };
 
   const clearFresh = (id: string) => {

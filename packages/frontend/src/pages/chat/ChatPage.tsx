@@ -98,9 +98,12 @@ const ChatPage: React.FC = () => {
         <MessageList
           messages={chat.messages}
           loading={chat.loading}
+          loadingOlder={chat.loadingOlder}
           sending={chat.sending}
           firstName={user?.firstName}
           endRef={chat.messagesEndRef}
+          scrollContainerRef={chat.scrollContainerRef}
+          onScroll={chat.handleScroll}
           memoryByAssistantId={chat.memoryByAssistantId}
           selectedAssistantId={memoryPanel.selectedAssistantId}
           memoryPanelOpen={memoryPanel.open}

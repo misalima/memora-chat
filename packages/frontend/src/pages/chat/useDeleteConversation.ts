@@ -7,6 +7,7 @@ import {
   type SetStateAction,
 } from 'react';
 import { deleteConversation } from '../../services/chat/chatService';
+import type { MessagesCache } from './messagesCache';
 import type { Conversation, Message } from './types';
 
 interface UseDeleteConversationArgs {
@@ -14,7 +15,7 @@ interface UseDeleteConversationArgs {
   currentConversation: string | null;
   seenConversationIdsRef: MutableRefObject<Set<string>>;
   setFreshConversationIds: Dispatch<SetStateAction<Set<string>>>;
-  setMessagesCache: Dispatch<SetStateAction<Record<string, Message[]>>>;
+  setMessagesCache: Dispatch<SetStateAction<MessagesCache>>;
   setConversations: Dispatch<SetStateAction<Conversation[]>>;
   setCurrentConversation: Dispatch<SetStateAction<string | null>>;
   setMessages: Dispatch<SetStateAction<Message[]>>;

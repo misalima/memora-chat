@@ -65,6 +65,7 @@ export function useChatSession(
   };
 
   const openConversation = (id: string) => {
+    stream.prepareOpenConversation();
     conversationsState.openConversation(id, (cached) => {
       stream.setMessages(cached ?? []);
     });
@@ -89,6 +90,10 @@ export function useChatSession(
     deleteError: deletion.deleteError,
     freshConversationIds: conversationsState.freshConversationIds,
     messagesEndRef: stream.messagesEndRef,
+    scrollContainerRef: stream.scrollContainerRef,
+    handleScroll: stream.handleScroll,
+    loadingOlder: stream.loadingOlder,
+    hasMore: stream.hasMore,
     inputRef: stream.inputRef,
     resizeInput: stream.resizeInput,
     handleSendMessage: stream.handleSendMessage,
