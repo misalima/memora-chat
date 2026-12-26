@@ -39,6 +39,8 @@ export class AuthService {
         email: true,
         firstName: true,
         lastName: true,
+        memoryEnabled: true,
+        customInstructions: true,
         createdAt: true,
       },
     });
@@ -80,6 +82,8 @@ export class AuthService {
         email: user.email,
         firstName: user.firstName,
         lastName: user.lastName,
+        memoryEnabled: user.memoryEnabled,
+        customInstructions: user.customInstructions,
         createdAt: user.createdAt,
       },
       token,
@@ -94,6 +98,8 @@ export class AuthService {
         email: true,
         firstName: true,
         lastName: true,
+        memoryEnabled: true,
+        customInstructions: true,
         createdAt: true,
       },
     });

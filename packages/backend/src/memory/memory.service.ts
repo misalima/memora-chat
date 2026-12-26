@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { PrismaService } from 'src/prisma/prisma.service';
 import { MemoryContext } from './interfaces';
 import { ShortTermMemoryService } from './services/short-term-memory.service';
 import { LongTermMemoryService } from './services/long-term-memory.service';
@@ -27,11 +28,13 @@ export class MemoryService {
     private embeddingService: EmbeddingService,
     private vectorStore: VectorStoreService,
     private userMemory: UserMemoryService,
+    private prisma: PrismaService,
   ) {}
 
   /**
    * Builds the full memory context for a conversation turn.
    * Generates the query embedding once and runs the 4 retrievals in parallel.
+   * When memoryEnabled is false, user memories are skipped but kept in the DB.
    */
   async buildContext(
     userId: string,
@@ -48,6 +51,15 @@ export class MemoryService {
         const message = err instanceof Error ? err.message : String(err);
         this.logger.error(`Background summary check failed: ${message}`);
       });
+
+    const preferences = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { memoryEnabled: true, customInstructions: true },
+    });
+    const memoryEnabled = preferences?.memoryEnabled ?? true;
+    const customInstructions = preferences?.customInstructions?.trim()
+      ? preferences.customInstructions.trim()
+      : null;
 
     const queryEmbedding = this.embeddingService.isMock
       ? null
@@ -72,11 +84,13 @@ export class MemoryService {
           excludeMessageId,
         ),
         this.rollingSummary.getLatestSummary(conversationId),
-        this.userMemory.retrieveForPrompt(userId, queryEmbedding),
+        memoryEnabled
+          ? this.userMemory.retrieveForPrompt(userId, queryEmbedding)
+          : Promise.resolve([]),
       ]);
 
     this.logger.log(
-      `Context built — recent: ${recentMessages.length}, relevant: ${relevantMessages.length}, summary: ${summary ? 'yes' : 'no'}, userMemories: ${userMemories.length}`,
+      `Context built — recent: ${recentMessages.length}, relevant: ${relevantMessages.length}, summary: ${summary ? 'yes' : 'no'}, userMemories: ${userMemories.length}, memoryEnabled: ${memoryEnabled}`,
     );
 
     return {
@@ -84,7 +98,17 @@ export class MemoryService {
       relevantMessages,
       recentMessages,
       userMemories,
+      customInstructions,
     };
+  }
+
+  /** Whether automatic user-fact extraction should run for this user. */
+  async isMemoryEnabled(userId: string): Promise<boolean> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { memoryEnabled: true },
+    });
+    return user?.memoryEnabled ?? true;
   }
 
   /**

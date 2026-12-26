@@ -11,12 +11,14 @@ datasource db {
 }
 
 model User {
-  id        String   @id @default(cuid())
-  email     String   @unique
-  password  String
-  firstName String
-  lastName  String
-  createdAt DateTime @default(now())
+  id                 String   @id @default(cuid())
+  email              String   @unique
+  password           String
+  firstName          String
+  lastName           String
+  memoryEnabled      Boolean  @default(true)
+  customInstructions String?  @db.Text
+  createdAt          DateTime @default(now())
 
   conversations Conversation[]
   messages      Message[]

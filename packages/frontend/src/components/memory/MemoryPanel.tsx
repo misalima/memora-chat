@@ -3,6 +3,9 @@ import type { MemoryMeta } from '../../pages/chat/types';
 import { ExcerptCard } from './ExcerptCard';
 import { UserMemoryCard } from './UserMemoryCard';
 
+const PANEL_MS = 240;
+const PANEL_EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
+
 interface MemoryPanelProps {
   memory: MemoryMeta | null;
   open: boolean;
@@ -137,6 +140,53 @@ function useIsLargeScreen() {
   return isLarge;
 }
 
+function usePrefersReducedMotion() {
+  const [reduced, setReduced] = useState(() =>
+    typeof window !== 'undefined'
+      ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      : false,
+  );
+
+  useEffect(() => {
+    const media = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const onChange = () => setReduced(media.matches);
+    onChange();
+    media.addEventListener('change', onChange);
+    return () => media.removeEventListener('change', onChange);
+  }, []);
+
+  return reduced;
+}
+
+function useExitAnimation(open: boolean, durationMs: number) {
+  const [rendered, setRendered] = useState(open);
+  const [visible, setVisible] = useState(open);
+
+  useEffect(() => {
+    const timers: number[] = [];
+
+    if (open) {
+      timers.push(
+        window.setTimeout(() => {
+          setRendered(true);
+          timers.push(window.setTimeout(() => setVisible(true), 16));
+        }, 0),
+      );
+    } else {
+      timers.push(window.setTimeout(() => setVisible(false), 0));
+      timers.push(
+        window.setTimeout(() => setRendered(false), Math.max(durationMs, 1)),
+      );
+    }
+
+    return () => {
+      timers.forEach((id) => window.clearTimeout(id));
+    };
+  }, [open, durationMs]);
+
+  return { rendered, visible };
+}
+
 export function MemoryPanel({
   memory,
   open,
@@ -144,7 +194,17 @@ export function MemoryPanel({
   onManageMemories,
 }: MemoryPanelProps) {
   const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const [cachedMemory, setCachedMemory] = useState<MemoryMeta | null>(memory);
   const isLargeScreen = useIsLargeScreen();
+  const reducedMotion = usePrefersReducedMotion();
+  const duration = reducedMotion ? 0 : PANEL_MS;
+  const { rendered, visible } = useExitAnimation(open, duration || 1);
+
+  if (memory && memory !== cachedMemory) {
+    setCachedMemory(memory);
+  }
+
+  const activeMemory = memory ?? cachedMemory;
 
   useEffect(() => {
     if (!open) return;
@@ -156,20 +216,35 @@ export function MemoryPanel({
   }, [open, onClose]);
 
   useEffect(() => {
-    if (open) closeButtonRef.current?.focus();
-  }, [open, isLargeScreen]);
+    if (!open || !visible) return;
+    const focus = window.setTimeout(() => closeButtonRef.current?.focus(), 0);
+    return () => window.clearTimeout(focus);
+  }, [open, visible, isLargeScreen]);
 
-  if (!open || !memory) return null;
+  if (!rendered || !activeMemory) return null;
+
+  const transition = `width ${duration}ms ${PANEL_EASE}, opacity ${duration}ms ${PANEL_EASE}, transform ${duration}ms ${PANEL_EASE}`;
 
   if (isLargeScreen) {
     return (
       <aside
         role="complementary"
         aria-label="O que o Memora lembrou"
-        className="flex h-full w-80 shrink-0 flex-col border-l border-teal-100 bg-white dark:border-white/10 dark:bg-[#020808]"
+        aria-hidden={!visible}
+        className="flex h-full shrink-0 flex-col overflow-hidden border-l border-teal-100 bg-white dark:border-white/10 dark:bg-[#020808]"
+        style={{
+          width: visible ? '20rem' : '0rem',
+          opacity: visible ? 1 : 0,
+          transition,
+        }}
       >
-        <PanelHeader onClose={onClose} closeButtonRef={closeButtonRef} />
-        <PanelBody memory={memory} onManageMemories={onManageMemories} />
+        <div className="flex h-full w-80 shrink-0 flex-col">
+          <PanelHeader onClose={onClose} closeButtonRef={closeButtonRef} />
+          <PanelBody
+            memory={activeMemory}
+            onManageMemories={onManageMemories}
+          />
+        </div>
       </aside>
     );
   }
@@ -180,16 +255,27 @@ export function MemoryPanel({
         type="button"
         aria-label="Fechar o que o Memora lembrou"
         className="fixed inset-0 z-40 bg-teal-950/40"
+        style={{
+          opacity: visible ? 1 : 0,
+          transition: `opacity ${duration}ms ${PANEL_EASE}`,
+          pointerEvents: visible ? 'auto' : 'none',
+        }}
         onClick={onClose}
       />
       <aside
         role="dialog"
         aria-modal="true"
         aria-label="O que o Memora lembrou"
+        aria-hidden={!visible}
         className="fixed inset-y-0 right-0 z-50 flex w-[min(24rem,90vw)] flex-col border-l border-teal-100 bg-white dark:border-white/10 dark:bg-[#020808]"
+        style={{
+          transform: visible ? 'translateX(0)' : 'translateX(100%)',
+          opacity: visible ? 1 : 0.96,
+          transition,
+        }}
       >
         <PanelHeader onClose={onClose} closeButtonRef={closeButtonRef} />
-        <PanelBody memory={memory} onManageMemories={onManageMemories} />
+        <PanelBody memory={activeMemory} onManageMemories={onManageMemories} />
       </aside>
     </div>
   );

@@ -16,6 +16,7 @@ const emptyContext = {
   relevantMessages: [],
   recentMessages: [],
   userMemories: [],
+  customInstructions: null,
 };
 
 function okCompletion(content = 'olá') {

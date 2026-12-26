@@ -89,6 +89,15 @@ export function useConversations(onLoadError: (message: string) => void) {
     });
   };
 
+  const clearAllLocal = () => {
+    setConversations([]);
+    setMessagesCache({});
+    seenConversationIdsRef.current = new Set();
+    setFreshConversationIds(new Set());
+    currentConversationRef.current = null;
+    setCurrentConversation(null);
+  };
+
   const conversationTitle = currentConversation
     ? conversations.find((c) => c.id === currentConversation)?.title ||
       'Conversa'
@@ -108,6 +117,7 @@ export function useConversations(onLoadError: (message: string) => void) {
     loadConversations,
     markConversationFresh,
     clearFresh,
+    clearAllLocal,
     handleNewConversation,
     openConversation,
     conversationTitle,

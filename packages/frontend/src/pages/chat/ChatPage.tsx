@@ -1,18 +1,29 @@
-import { useEffect, useRef } from 'react';
-import { getCurrentUser } from '../../services/auth/authService';
+import { useEffect, useRef, useState } from 'react';
+import {
+  getCurrentUser,
+  type AuthUser,
+} from '../../services/auth/authService';
+import { fetchCurrentUser } from '../../services/users/userService';
 import { ChatComposer } from '../../components/chat/ChatComposer';
 import { ConversationSidebar } from '../../components/chat/ConversationSidebar';
 import { DeleteConversationDialog } from '../../components/chat/DeleteConversationDialog';
 import { ErrorBanner } from '../../components/chat/ErrorBanner';
 import { MessageList } from '../../components/chat/MessageList';
 import { MemoryPanel } from '../../components/memory/MemoryPanel';
-import { SavedMemoriesDialog } from '../../components/memory/SavedMemoriesDialog';
+import { SettingsModal } from '../../components/settings/SettingsModal';
+import type { SettingsTab } from '../../components/settings/settingsTypes';
+import { useDictationLang } from '../../hooks/useDictationLang';
+import { useTheme } from '../../hooks/useTheme';
 import { useChatSession } from './useChatSession';
 import { useMemoryPanel } from './useMemoryPanel';
 import { useUserMemories } from './useUserMemories';
 
 const ChatPage: React.FC = () => {
-  const user = getCurrentUser();
+  const [user, setUser] = useState<AuthUser | null>(() => getCurrentUser());
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>('geral');
+  const { preference, setPreference } = useTheme();
+  const { lang: dictationLang, setLang: setDictationLang } = useDictationLang();
   const memoryPanel = useMemoryPanel();
   const userMemories = useUserMemories();
   const chat = useChatSession(memoryPanel.remapAssistantId);
@@ -21,6 +32,14 @@ const ChatPage: React.FC = () => {
     : null;
   const previousConversationRef = useRef(chat.currentConversation);
 
+  const openSettings = (tab: SettingsTab) => {
+    setSettingsTab(tab);
+    setSettingsOpen(true);
+    if (tab === 'personalizacao') {
+      void userMemories.refresh();
+    }
+  };
+
   const pickSuggestion = (text: string) => {
     chat.setInputMessage(text);
     requestAnimationFrame(() => {
@@ -28,6 +47,30 @@ const ChatPage: React.FC = () => {
       chat.inputRef.current?.focus();
     });
   };
+
+  useEffect(() => {
+    let cancelled = false;
+    void fetchCurrentUser()
+      .then((fresh) => {
+        if (!cancelled) setUser(fresh);
+      })
+      .catch(() => {
+        // Keep the cached session user if refresh fails.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    const onUserUpdated = (event: Event) => {
+      const detail = (event as CustomEvent<AuthUser>).detail;
+      if (detail) setUser(detail);
+    };
+    window.addEventListener('memora:user-updated', onUserUpdated);
+    return () =>
+      window.removeEventListener('memora:user-updated', onUserUpdated);
+  }, []);
 
   useEffect(() => {
     const previous = previousConversationRef.current;
@@ -54,22 +97,28 @@ const ChatPage: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [memoryPanel.open, memoryPanel.selectedAssistantId, selectedMemory]);
 
+  const handleAllConversationsDeleted = () => {
+    memoryPanel.close();
+    chat.clearAllConversationsLocal();
+  };
+
   return (
     <div className="relative flex h-dvh bg-teal-50/40 dark:bg-[#020808]">
       <ConversationSidebar
         open={chat.sidebarOpen}
         firstName={user?.firstName}
+        lastName={user?.lastName}
+        email={user?.email}
         loading={chat.loading}
         conversations={chat.conversations}
         currentConversationId={chat.currentConversation}
         freshIds={chat.freshConversationIds}
-        memoryCount={userMemories.total}
         onClose={() => chat.setSidebarOpen(false)}
         onNew={chat.handleNewConversation}
         onOpen={chat.openConversation}
         onAskDelete={chat.askDeleteConversation}
         onFreshEnd={chat.clearFresh}
-        onOpenMemories={(trigger) => userMemories.openDialog(trigger)}
+        onOpenSettings={openSettings}
       />
 
       <div className="flex min-w-0 flex-1 flex-col">
@@ -143,24 +192,39 @@ const ChatPage: React.FC = () => {
         onClose={memoryPanel.close}
         onManageMemories={() => {
           memoryPanel.close();
-          userMemories.openDialog();
+          openSettings('personalizacao');
         }}
       />
 
-      {userMemories.open && (
-        <SavedMemoriesDialog
-          open={userMemories.open}
+      {user && (
+        <SettingsModal
+          open={settingsOpen}
+          tab={settingsTab}
+          onTabChange={(tab) => {
+            setSettingsTab(tab);
+            if (tab === 'personalizacao') void userMemories.refresh();
+          }}
+          onClose={() => setSettingsOpen(false)}
+          user={user}
+          onUserChange={setUser}
+          themePreference={preference}
+          onThemeChange={setPreference}
+          dictationLang={dictationLang}
+          onDictationLangChange={setDictationLang}
           memories={userMemories.memories}
-          loading={userMemories.loading}
-          error={userMemories.error}
+          memoriesLoading={userMemories.loading}
+          memoriesError={userMemories.error}
           actionError={userMemories.actionError}
           liveMessage={userMemories.liveMessage}
           onClearLiveMessage={userMemories.clearLiveMessage}
-          onClose={userMemories.closeDialog}
-          onRetry={() => void userMemories.refresh()}
-          onEdit={userMemories.edit}
-          onDelete={userMemories.remove}
-          onClearAll={userMemories.clearAll}
+          onRetryMemories={() => void userMemories.refresh()}
+          onEditMemory={userMemories.edit}
+          onDeleteMemory={userMemories.remove}
+          onClearMemories={userMemories.clearAll}
+          onAllConversationsDeleted={() => {
+            setSettingsOpen(false);
+            handleAllConversationsDeleted();
+          }}
         />
       )}
 

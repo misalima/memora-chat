@@ -31,6 +31,7 @@ describe('buildMessages', () => {
           updatedAt: new Date('2026-01-01T00:00:00.000Z'),
         },
       ],
+      customInstructions: null,
     });
 
     expect(messages.map((message) => message.role)).toEqual([
@@ -59,11 +60,31 @@ describe('buildMessages', () => {
       relevantMessages: [],
       recentMessages: [],
       userMemories: [],
+      customInstructions: null,
     });
 
     expect(messages).toHaveLength(2);
     expect(messages[0].content).toContain('Você é o Memora');
     expect(messages[1]).toEqual({ role: 'user', content: 'oi' });
+  });
+
+  it('injects custom instructions right after the system prompt', () => {
+    const messages = buildMessages('oi', {
+      summary: null,
+      relevantMessages: [],
+      recentMessages: [],
+      userMemories: [],
+      customInstructions: 'Prefiro respostas curtas em português.',
+    });
+
+    expect(messages[0].content).toContain('Você é o Memora');
+    expect(messages[1].content).toContain(
+      'Instruções personalizadas do usuário:',
+    );
+    expect(messages[1].content).toContain(
+      'Prefiro respostas curtas em português.',
+    );
+    expect(messages[2]).toEqual({ role: 'user', content: 'oi' });
   });
 });
 

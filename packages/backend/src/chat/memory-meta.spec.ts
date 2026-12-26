@@ -26,6 +26,7 @@ describe('buildMemoryMeta', () => {
           updatedAt: new Date('2026-12-20T18:00:00.000Z'),
         },
       ],
+      customInstructions: null,
     });
 
     expect(meta.shortTermCount).toBe(2);
@@ -57,6 +58,7 @@ describe('buildMemoryMeta', () => {
       recentMessages: [],
       relevantMessages: [],
       userMemories: [],
+      customInstructions: null,
     });
 
     expect(meta.summaryUsed).toBe(false);
@@ -78,6 +80,7 @@ describe('buildMemoryMeta', () => {
           updatedAt: new Date('2026-12-20T18:00:00.000Z'),
         },
       ],
+      customInstructions: null,
     });
 
     expect(meta.userMemories).toEqual([

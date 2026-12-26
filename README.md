@@ -86,12 +86,20 @@ packages/
 |---|---|---|---|
 | POST | `/auth/register` | - | Create account |
 | POST | `/auth/login` | - | Returns JWT |
-| GET | `/auth/me` | JWT | Current user |
+| GET | `/auth/me` | JWT | Current user (includes `memoryEnabled`, `customInstructions`) |
+| GET | `/users/me` | JWT | Same profile payload as `/auth/me` |
+| PATCH | `/users/me` | JWT | Update `firstName`, `lastName`, `memoryEnabled`, and/or `customInstructions` |
+| PATCH | `/users/me/password` | JWT | `{ currentPassword, newPassword }` |
+| DELETE | `/users/me/conversations` | JWT | Delete all conversations for the user (keeps saved `UserMemory` rows) → `{ deletedCount }` |
 | POST | `/chat/send` | JWT | `{ content, conversationId? }` → assistant reply |
 | POST | `/chat/send/stream` | JWT | Same payload; SSE events `conversationReady`, `memory`, `token`, `done`, `titleUpdated`, `error` |
 | GET | `/chat/conversations` | JWT | User's conversations |
 | GET | `/chat/conversations/:id/messages` | JWT | Paginated messages (`limit` default 40, max 100; optional `cursor`) → `{ conversation, messages, nextCursor, hasMore }` |
 | DELETE | `/chat/conversations/:id` | JWT | Delete a conversation |
+| GET | `/memories` | JWT | List saved cross-conversation user memories |
+| PATCH | `/memories/:id` | JWT | Edit a saved memory |
+| DELETE | `/memories/:id` | JWT | Delete one saved memory |
+| DELETE | `/memories` | JWT | Clear all saved memories |
 | GET | `/memories` | JWT | List durable user memories |
 | PATCH | `/memories/:id` | JWT | Edit content and/or category |
 | DELETE | `/memories/:id` | JWT | Delete one memory |

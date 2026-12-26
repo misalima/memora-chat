@@ -17,6 +17,7 @@ const context = {
   relevantMessages: [],
   recentMessages: [],
   userMemories: [],
+  customInstructions: null,
 };
 
 function setup() {
@@ -46,6 +47,7 @@ function setup() {
   const memory = {
     buildContext: jest.fn().mockResolvedValue(context),
     persistMessage: jest.fn().mockResolvedValue(undefined),
+    isMemoryEnabled: jest.fn().mockResolvedValue(true),
   };
   const extraction = {
     schedule: jest.fn(),
@@ -74,6 +76,8 @@ describe('ChatService', () => {
       'oi',
       'user-msg',
     );
+    await Promise.resolve();
+    expect(memory.isMemoryEnabled).toHaveBeenCalledWith('user-1');
     expect(extraction.schedule).toHaveBeenCalledWith({
       userId: 'user-1',
       conversationId: 'conv-1',
@@ -190,7 +194,7 @@ describe('ChatService', () => {
   });
 
   it('schedules user memory extraction after a complete stream', async () => {
-    const { service, llm, extraction } = setup();
+    const { service, llm, extraction, memory } = setup();
     llm.streamResponse.mockImplementation(async function* () {
       await Promise.resolve();
       yield 'olá';
@@ -202,11 +206,32 @@ describe('ChatService', () => {
       void event;
     }
 
+    await Promise.resolve();
+    expect(memory.isMemoryEnabled).toHaveBeenCalledWith('user-1');
     expect(extraction.schedule).toHaveBeenCalledWith({
       userId: 'user-1',
       conversationId: 'conv-1',
       userMessage: 'mensagem longa o suficiente',
     });
+  });
+
+  it('skips user memory extraction when memoryEnabled is false', async () => {
+    const { service, llm, extraction, memory } = setup();
+    memory.isMemoryEnabled.mockResolvedValue(false);
+    llm.streamResponse.mockImplementation(async function* () {
+      await Promise.resolve();
+      yield 'olá';
+    });
+
+    for await (const event of service.streamMessage('user-1', {
+      content: 'mensagem longa o suficiente',
+    })) {
+      void event;
+    }
+
+    await Promise.resolve();
+    expect(memory.isMemoryEnabled).toHaveBeenCalledWith('user-1');
+    expect(extraction.schedule).not.toHaveBeenCalled();
   });
 
   it('does not schedule extraction for partial stream replies', async () => {

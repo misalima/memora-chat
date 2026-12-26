@@ -48,6 +48,14 @@ export const USER_MEMORY_INSTRUCTIONS = [
   'Não invente fatos sobre o usuário além destes e dos que aparecem na conversa.',
 ].join(' ');
 
+export const CUSTOM_INSTRUCTIONS_HEADER =
+  'Instruções personalizadas do usuário:';
+
+export const CUSTOM_INSTRUCTIONS_FOOTER = [
+  'Siga essas instruções para tom, formato e idioma quando fizer sentido.',
+  'Elas não substituem as regras de segurança nem o comportamento central do Memora.',
+].join(' ');
+
 const CATEGORY_LABELS: Record<UserMemoryCategory, string> = {
   profile: 'perfil',
   preference: 'preferência',
@@ -62,6 +70,15 @@ export function buildUserMemoryBlock(memories: RetrievedUserMemory[]): string {
   return [USER_MEMORY_HEADER, ...lines, '', USER_MEMORY_INSTRUCTIONS].join(
     '\n',
   );
+}
+
+export function buildCustomInstructionsBlock(instructions: string): string {
+  return [
+    CUSTOM_INSTRUCTIONS_HEADER,
+    instructions.trim(),
+    '',
+    CUSTOM_INSTRUCTIONS_FOOTER,
+  ].join('\n');
 }
 
 export function formatRoleLine(role: MessageRole, content: string): string {
@@ -102,6 +119,13 @@ export function buildMessages(
   const messages: Array<{ role: 'system' | MessageRole; content: string }> = [];
 
   messages.push({ role: 'system', content: SYSTEM_PROMPT });
+
+  if (context.customInstructions?.trim()) {
+    messages.push({
+      role: 'system',
+      content: buildCustomInstructionsBlock(context.customInstructions),
+    });
+  }
 
   if (context.userMemories.length > 0) {
     messages.push({

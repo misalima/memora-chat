@@ -64,6 +64,12 @@ export function useChatSession(
     setSidebarOpen(false);
   };
 
+  const clearAllConversationsLocal = () => {
+    conversationsState.clearAllLocal();
+    stream.setMessages([]);
+    setSidebarOpen(false);
+  };
+
   const openConversation = (id: string) => {
     if (id === conversationsState.currentConversation) {
       setSidebarOpen(false);
@@ -104,6 +110,7 @@ export function useChatSession(
     handleSendMessage: stream.handleSendMessage,
     stopGeneration: stream.stopGeneration,
     handleNewConversation,
+    clearAllConversationsLocal,
     openConversation,
     askDeleteConversation: deletion.askDeleteConversation,
     closeDeleteModal: deletion.closeDeleteModal,
