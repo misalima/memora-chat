@@ -11,7 +11,7 @@ Memora is a full-stack AI chat app with layered conversational memory. I built i
 - **Rolling summary**: once a conversation has `MEMORY_SUMMARY_THRESHOLD` (default 20) unsummarized messages, the LLM writes a summary in the background. The summary is saved and added to later prompts.
 - **Resilience**: a global 60s request timeout, a 45s LLM timeout, and a 15s embedding timeout with 3 retries and exponential backoff. Memory failures are non-fatal: retrieval and embedding errors are logged and the chat keeps working.
 - **Mock mode**: without `LLM_API_KEY` the LLM returns canned responses; without `EMBEDDING_API_KEY` embeddings are random vectors. You can run the UI end-to-end offline, but RAG results are meaningless in that mode.
-- **Frontend**: login and register pages, a conversation sidebar, message history, sending messages, and loading states (React 19, React Router, Tailwind CSS 4, Axios).
+- **Frontend**: login and register pages, a conversation sidebar grouped by date, editorial message layout, syntax-highlighted code blocks with a copy button, a stop-generation control, and a memory chip that opens the context used for each reply (React 19, React Router, Tailwind CSS 4, Axios).
 
 ## Architecture
 
@@ -75,7 +75,7 @@ packages/
 | POST | `/auth/login` | - | Returns JWT |
 | GET | `/auth/me` | JWT | Current user |
 | POST | `/chat/send` | JWT | `{ content, conversationId? }` → assistant reply |
-| POST | `/chat/send/stream` | JWT | Same payload; SSE events `conversationReady`, `token`, `done`, `titleUpdated`, `error` |
+| POST | `/chat/send/stream` | JWT | Same payload; SSE events `conversationReady`, `memory`, `token`, `done`, `titleUpdated`, `error` |
 | GET | `/chat/conversations` | JWT | User's conversations |
 | GET | `/chat/conversations/:id/messages` | JWT | Messages of a conversation |
 | DELETE | `/chat/conversations/:id` | JWT | Delete a conversation |
@@ -83,6 +83,16 @@ packages/
 The frontend calls `/api/*`, and the Vite dev server proxies those requests to `http://localhost:3000` with the `/api` prefix removed.
 
 Each chat message is limited to 4000 characters.
+
+The stream emits `memory` right after `conversationReady`, before the first `token`. The payload includes `shortTermCount`, `summaryUsed`, `summaryPreview`, and RAG `excerpts` (`id`, `role`, `snippet`, `similarity`, `createdAt`). The UI keeps those metadata only for replies from the current session: after a reload, older messages no longer show the memory chip. Persisting that per message would need a new table and is out of scope here.
+
+While a reply is streaming, **Parar geração** aborts the request. Any partial assistant text already received stays in the conversation and is saved on the server.
+
+## Screenshots
+
+![Chat with the memory context panel open, light theme](docs/screenshots/chat-memory-light.webp)
+
+![Chat with the memory context panel open, dark theme](docs/screenshots/chat-memory-dark.webp)
 
 ## Getting started
 
