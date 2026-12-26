@@ -15,8 +15,12 @@ export class JwtAuthGuard extends AuthGuard('jwt') {
     return super.canActivate(context);
   }
 
-  handleRequest<TUser>(err: unknown, user: TUser | null | undefined): TUser {
-    if (err || user == null) {
+  handleRequest<TUser>(
+    err: unknown,
+    user: TUser | false | null | undefined,
+  ): TUser {
+    // Passport reports a failed JWT as `false`, which `== null` would accept.
+    if (err || !user) {
       throw err instanceof Error
         ? err
         : new UnauthorizedException('Credenciais inválidas');
