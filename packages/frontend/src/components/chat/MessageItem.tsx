@@ -1,5 +1,4 @@
-import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
+import { MarkdownContent } from './MarkdownContent';
 import { MemoryChip } from '../memory/MemoryChip';
 import { shouldShowMemoryChip } from '../memory/memoryChipLabel';
 import type { MemoryMeta, Message } from '../../pages/chat/types';
@@ -67,9 +66,7 @@ export function MessageItem({
       <div className="min-w-0 flex-1">
         <div className="markdown leading-relaxed text-teal-950 dark:text-teal-50">
           {message.content ? (
-            <ReactMarkdown remarkPlugins={[remarkGfm]}>
-              {message.content}
-            </ReactMarkdown>
+            <MarkdownContent content={message.content} />
           ) : null}
           {sending && message.id.startsWith('temp-assistant-') && (
             <span className="ml-0.5 inline-block h-4 w-1.5 animate-pulse bg-teal-700 align-text-bottom dark:bg-teal-300" />
