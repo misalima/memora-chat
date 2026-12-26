@@ -23,15 +23,14 @@ describe('buildMemoryMeta', () => {
     expect(meta.summaryUsed).toBe(true);
     expect(meta.summaryPreview).toHaveLength(280);
     expect(meta.summaryPreview?.endsWith('…')).toBe(true);
-    expect(meta.excerpts).toEqual([
-      {
-        id: 'old-1',
-        role: 'user',
-        snippet: expect.stringMatching(/…$/),
-        similarity: 0.842,
-        createdAt: '2026-12-20T18:03:11.000Z',
-      },
-    ]);
+    expect(meta.excerpts).toHaveLength(1);
+    expect(meta.excerpts[0]).toMatchObject({
+      id: 'old-1',
+      role: 'user',
+      similarity: 0.842,
+      createdAt: '2026-12-20T18:03:11.000Z',
+    });
+    expect(meta.excerpts[0].snippet.endsWith('…')).toBe(true);
     expect(meta.excerpts[0].snippet.length).toBeLessThanOrEqual(220);
   });
 
