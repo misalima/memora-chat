@@ -29,7 +29,8 @@ export function useConversations(onLoadError: (message: string) => void) {
   const loadConversations = async () => {
     try {
       const data = await getConversations();
-      if (!initialConversationsLoadedRef.current) {
+      const isInitialLoad = !initialConversationsLoadedRef.current;
+      if (isInitialLoad) {
         data.forEach((c: Conversation) =>
           seenConversationIdsRef.current.add(c.id),
         );
@@ -50,7 +51,9 @@ export function useConversations(onLoadError: (message: string) => void) {
         }
       }
       setConversations(data);
-      setCurrentConversation((prev) => prev ?? data[0]?.id ?? null);
+      if (isInitialLoad) {
+        setCurrentConversation((prev) => prev ?? data[0]?.id ?? null);
+      }
     } catch (error) {
       console.error('Error loading conversations:', error);
       onLoadError('Não foi possível carregar suas conversas.');

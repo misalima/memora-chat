@@ -255,4 +255,40 @@ describe('ChatService', () => {
       },
     });
   });
+
+  it('saves a partial reply when the generator is closed after tokens', async () => {
+    const { service, prisma, llm } = setup();
+    llm.streamResponse.mockImplementation(async function* () {
+      await Promise.resolve();
+      yield 'olá';
+      yield ' mundo';
+    });
+
+    const abort = new AbortController();
+    const stream = service.streamMessage(
+      'user-1',
+      { content: 'oi' },
+      abort.signal,
+    );
+
+    await expect(stream.next()).resolves.toMatchObject({
+      value: { event: 'conversationReady' },
+    });
+    await expect(stream.next()).resolves.toMatchObject({
+      value: { event: 'token', data: { t: 'olá' } },
+    });
+
+    abort.abort();
+    await stream.return(undefined);
+
+    expect(prisma.message.create).toHaveBeenCalledTimes(2);
+    expect(prisma.message.create).toHaveBeenLastCalledWith({
+      data: {
+        conversationId: 'conv-1',
+        userId: 'user-1',
+        role: 'assistant',
+        content: 'olá',
+      },
+    });
+  });
 });

@@ -74,71 +74,78 @@ export class ChatService {
 
     let responseText = '';
     let partial = false;
+    let aborted = false;
+    let replySaved = false;
     try {
-      for await (const token of this.llmService.streamResponse(
-        dto.content,
-        context,
-        signal,
-      )) {
-        responseText += token;
-        yield { event: 'token', data: { t: token } };
-      }
-    } catch (error) {
-      if (error instanceof StreamAbortedError) {
-        if (responseText) {
-          await this.finishTurn(userId, conversationId, responseText);
+      try {
+        for await (const token of this.llmService.streamResponse(
+          dto.content,
+          context,
+          signal,
+        )) {
+          responseText += token;
+          yield { event: 'token', data: { t: token } };
         }
-        return;
-      }
+      } catch (error) {
+        if (error instanceof StreamAbortedError) {
+          aborted = true;
+          return;
+        }
 
-      const code =
-        error instanceof LlmError
-          ? error.code
-          : error instanceof Error && error.message.includes('TIMEOUT')
-            ? 'timeout'
-            : 'provider_error';
-      const message = error instanceof Error ? error.message : String(error);
-      this.logger.error(`Stream LLM error: ${message}`);
+        const code =
+          error instanceof LlmError
+            ? error.code
+            : error instanceof Error && error.message.includes('TIMEOUT')
+              ? 'timeout'
+              : 'provider_error';
+        const message = error instanceof Error ? error.message : String(error);
+        this.logger.error(`Stream LLM error: ${message}`);
+
+        if (!responseText) {
+          yield {
+            event: 'error',
+            data: { code, message: LLM_ERROR_MESSAGES[code] },
+          };
+          return;
+        }
+        partial = true;
+      }
 
       if (!responseText) {
         yield {
           event: 'error',
-          data: { code, message: LLM_ERROR_MESSAGES[code] },
+          data: { code: 'empty', message: LLM_ERROR_MESSAGES.empty },
         };
         return;
       }
-      partial = true;
-    }
 
-    if (!responseText) {
-      yield {
-        event: 'error',
-        data: { code: 'empty', message: LLM_ERROR_MESSAGES.empty },
-      };
-      return;
-    }
-
-    const reply = await this.finishTurn(
-      userId,
-      conversationId,
-      responseText,
-      partial,
-    );
-
-    yield { event: 'done', data: reply };
-
-    try {
-      const title = await this.maybeSetAiTitle(
+      const reply = await this.finishTurn(
+        userId,
         conversationId,
-        dto.content,
         responseText,
+        partial,
       );
-      if (title) {
-        yield { event: 'titleUpdated', data: { conversationId, title } };
+      replySaved = true;
+
+      yield { event: 'done', data: reply };
+
+      try {
+        const title = await this.maybeSetAiTitle(
+          conversationId,
+          dto.content,
+          responseText,
+        );
+        if (title) {
+          yield { event: 'titleUpdated', data: { conversationId, title } };
+        }
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        this.logger.warn(`Title update failed: ${message}`);
       }
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      this.logger.warn(`Title update failed: ${message}`);
+    } finally {
+      if (!replySaved && responseText && (aborted || signal?.aborted)) {
+        await this.finishTurn(userId, conversationId, responseText, true);
+      }
     }
   }
 

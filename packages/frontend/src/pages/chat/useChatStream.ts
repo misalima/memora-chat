@@ -47,6 +47,7 @@ export function useChatStream({
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const sendingRef = useRef(false);
   const streamingConversationIdRef = useRef<string | null>(null);
+  const activeSendIdRef = useRef(0);
 
   const resizeInput = () => {
     const el = inputRef.current;
@@ -121,6 +122,10 @@ export function useChatStream({
     e.preventDefault();
     if (!inputMessage.trim() || sending) return;
 
+    const sendId = activeSendIdRef.current + 1;
+    activeSendIdRef.current = sendId;
+    const isActiveSend = () => activeSendIdRef.current === sendId;
+
     sendingRef.current = true;
     setSending(true);
     setErrorMessage(null);
@@ -164,6 +169,7 @@ export function useChatStream({
         },
         {
           onConversationReady: (ready) => {
+            if (!isActiveSend()) return;
             conversationId = ready.conversationId;
             streamingConversationIdRef.current = ready.conversationId;
             setMessagesCache((prev) => ({
@@ -182,6 +188,7 @@ export function useChatStream({
             }
           },
           onToken: (token) => {
+            if (!isActiveSend()) return;
             assistantContent += token;
             const id = streamingConversationIdRef.current;
             setMessagesCache((prev) => {
@@ -206,6 +213,7 @@ export function useChatStream({
             }
           },
           onDone: (done) => {
+            if (!isActiveSend()) return;
             conversationId = done.conversationId;
             finalAssistant = {
               id: done.id,
@@ -273,6 +281,7 @@ export function useChatStream({
             }
           },
           onError: (message) => {
+            if (!isActiveSend()) return;
             console.error('Stream error:', message);
             setErrorMessage(message);
             updateStreamingMessages(
@@ -283,11 +292,15 @@ export function useChatStream({
         },
       );
 
-      if (conversationId) {
+      if (isActiveSend() && conversationId) {
         await loadConversations();
       }
     } catch (error) {
+      if (!isActiveSend()) return;
       console.error('Error sending message:', error);
+      if (error instanceof Error && error.message === 'Sessão expirada') {
+        return;
+      }
       setInputMessage(messageContent);
       setErrorMessage(
         'Não foi possível enviar a mensagem. Verifique sua conexão e tente novamente.',
@@ -305,9 +318,11 @@ export function useChatStream({
         );
       }
     } finally {
-      sendingRef.current = false;
-      setSending(false);
-      streamingConversationIdRef.current = null;
+      if (isActiveSend()) {
+        sendingRef.current = false;
+        setSending(false);
+        streamingConversationIdRef.current = null;
+      }
     }
   };
 
