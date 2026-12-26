@@ -118,6 +118,7 @@ const ChatPage: React.FC = () => {
         <ChatComposer
           value={chat.inputMessage}
           sending={chat.sending}
+          conversationId={chat.currentConversation}
           inputRef={chat.inputRef}
           onChange={chat.setInputMessage}
           onResize={chat.resizeInput}
