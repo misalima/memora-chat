@@ -135,8 +135,8 @@ export function SavedMemoriesDialog({
                 Memórias salvas
               </h2>
               <p className="mt-1 text-sm leading-relaxed text-gray-600 dark:text-teal-200/80">
-                O Memora guarda fatos duráveis que você conta nas conversas e
-                usa em chats futuros. Você pode editar ou apagar qualquer um.
+                Aqui fica o que o Memora lembra sobre você de uma conversa para
+                outra. Você pode editar ou apagar quando quiser.
               </p>
             </div>
             <button
@@ -244,9 +244,9 @@ export function SavedMemoriesDialog({
                   Nenhuma memória salva ainda
                 </h3>
                 <p className="mt-2 max-w-sm text-sm text-teal-800/80 dark:text-teal-300/70">
-                  Conte algo sobre você, como sua stack, seus projetos ou como
-                  prefere as respostas. O Memora guarda o que for durável e usa
-                  em outras conversas.
+                  Conte algo sobre você, como seu trabalho, seus projetos ou
+                  como prefere as respostas. O Memora lembra e usa em outras
+                  conversas.
                 </p>
               </div>
             ) : filtered.length === 0 ? (
@@ -282,7 +282,6 @@ export function SavedMemoriesDialog({
 
       {confirmClear && (
         <ConfirmClearMemoriesDialog
-          count={memories.length}
           clearing={clearing}
           onClose={() => setConfirmClear(false)}
           onConfirm={() => {

@@ -1,12 +1,10 @@
 interface ConfirmClearMemoriesDialogProps {
-  count: number;
   clearing: boolean;
   onClose: () => void;
   onConfirm: () => void;
 }
 
 export function ConfirmClearMemoriesDialog({
-  count,
   clearing,
   onClose,
   onConfirm,
@@ -36,8 +34,8 @@ export function ConfirmClearMemoriesDialog({
           id="clear-memories-desc"
           className="mt-2 text-sm leading-relaxed text-gray-600 dark:text-teal-200/80"
         >
-          O Memora vai esquecer os {count} fatos salvos sobre você. Isso não
-          pode ser desfeito.
+          O Memora vai esquecer tudo o que guardou sobre você. Isso não pode
+          ser desfeito.
         </p>
         <div className="mt-5 flex justify-end gap-2">
           <button

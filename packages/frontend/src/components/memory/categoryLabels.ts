@@ -4,5 +4,5 @@ export const CATEGORY_LABELS: Record<UserMemoryCategory, string> = {
   profile: 'Perfil',
   preference: 'Preferência',
   project: 'Projeto',
-  context: 'Contexto',
+  context: 'Outros',
 };

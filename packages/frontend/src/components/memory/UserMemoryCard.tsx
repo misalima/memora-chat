@@ -1,6 +1,5 @@
 import type { MemoryUserFact } from '../../pages/chat/types';
 import { CATEGORY_LABELS } from './categoryLabels';
-import { SimilarityBar } from './SimilarityBar';
 
 interface UserMemoryCardProps {
   memory: MemoryUserFact;
@@ -15,11 +14,6 @@ export function UserMemoryCard({ memory }: UserMemoryCardProps) {
         </span>
       </div>
       <p className="text-sm text-teal-950 dark:text-teal-50">{memory.content}</p>
-      {memory.similarity !== undefined && (
-        <div className="mt-3">
-          <SimilarityBar value={memory.similarity} />
-        </div>
-      )}
     </article>
   );
 }

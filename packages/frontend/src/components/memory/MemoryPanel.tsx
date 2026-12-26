@@ -23,7 +23,7 @@ function PanelBody({
     <div className="flex flex-1 flex-col gap-5 overflow-y-auto px-4 py-4">
       <section>
         <h3 className="font-display text-sm font-semibold text-teal-900 dark:text-teal-100">
-          Memória do usuário
+          Sobre você
         </h3>
         {userMemories.length > 0 ? (
           <div className="mt-2 flex flex-col gap-2">
@@ -33,7 +33,7 @@ function PanelBody({
           </div>
         ) : (
           <p className="mt-1 text-sm text-teal-800/80 dark:text-teal-300/70">
-            Nenhum fato salvo sobre você foi usado nesta resposta.
+            Nada do que você contou antes foi usado nesta resposta.
           </p>
         )}
         {onManageMemories && (
@@ -49,16 +49,7 @@ function PanelBody({
 
       <section>
         <h3 className="font-display text-sm font-semibold text-teal-900 dark:text-teal-100">
-          Janela recente
-        </h3>
-        <p className="mt-1 text-sm text-teal-800/80 dark:text-teal-300/70">
-          Últimas {memory.shortTermCount} mensagens enviadas ao modelo
-        </p>
-      </section>
-
-      <section>
-        <h3 className="font-display text-sm font-semibold text-teal-900 dark:text-teal-100">
-          Resumo da conversa
+          Desta conversa
         </h3>
         {memory.summaryUsed && memory.summaryPreview ? (
           <p className="mt-2 rounded-xl border border-teal-100 bg-teal-50/50 p-3 text-sm text-teal-950 dark:border-white/10 dark:bg-white/[0.04] dark:text-teal-50">
@@ -66,14 +57,14 @@ function PanelBody({
           </p>
         ) : (
           <p className="mt-1 text-sm text-teal-800/80 dark:text-teal-300/70">
-            Nenhum resumo ainda. O resumo é criado quando a conversa fica longa.
+            Quando a conversa ficar longa, o Memora guarda aqui um resumo dela.
           </p>
         )}
       </section>
 
       <section>
         <h3 className="font-display text-sm font-semibold text-teal-900 dark:text-teal-100">
-          Trechos recuperados (RAG)
+          De conversas anteriores
         </h3>
         {memory.excerpts.length > 0 ? (
           <div className="mt-2 flex flex-col gap-2">
@@ -83,15 +74,10 @@ function PanelBody({
           </div>
         ) : (
           <p className="mt-1 text-sm text-teal-800/80 dark:text-teal-300/70">
-            Nenhum trecho antigo relevante para esta pergunta.
+            Nada de conversas anteriores foi necessário para esta resposta.
           </p>
         )}
       </section>
-
-      <p className="text-xs text-teal-800/70 dark:text-teal-400/70">
-        Trechos com similaridade abaixo de 0,5 são descartados. Fatos do perfil
-        vêm de conversas anteriores.
-      </p>
     </div>
   );
 }
@@ -106,13 +92,13 @@ function PanelHeader({
   return (
     <div className="flex items-center justify-between gap-3 border-b border-teal-100 px-4 py-3 dark:border-white/10">
       <h2 className="font-display text-base font-semibold text-teal-900 dark:text-teal-100">
-        Contexto usado
+        O que o Memora lembrou
       </h2>
       <button
         ref={closeButtonRef}
         type="button"
         onClick={onClose}
-        aria-label="Fechar painel de contexto"
+        aria-label="Fechar o que o Memora lembrou"
         className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-teal-800 hover:bg-teal-50 dark:text-teal-200 dark:hover:bg-white/[0.06]"
       >
         <svg
@@ -179,7 +165,7 @@ export function MemoryPanel({
     return (
       <aside
         role="complementary"
-        aria-label="Contexto usado"
+        aria-label="O que o Memora lembrou"
         className="flex h-full w-80 shrink-0 flex-col border-l border-teal-100 bg-white dark:border-white/10 dark:bg-[#020808]"
       >
         <PanelHeader onClose={onClose} closeButtonRef={closeButtonRef} />
@@ -192,14 +178,14 @@ export function MemoryPanel({
     <div>
       <button
         type="button"
-        aria-label="Fechar painel de contexto"
+        aria-label="Fechar o que o Memora lembrou"
         className="fixed inset-0 z-40 bg-teal-950/40"
         onClick={onClose}
       />
       <aside
         role="dialog"
         aria-modal="true"
-        aria-label="Contexto usado"
+        aria-label="O que o Memora lembrou"
         className="fixed inset-y-0 right-0 z-50 flex w-[min(24rem,90vw)] flex-col border-l border-teal-100 bg-white dark:border-white/10 dark:bg-[#020808]"
       >
         <PanelHeader onClose={onClose} closeButtonRef={closeButtonRef} />

@@ -53,8 +53,8 @@ export function ChatComposer({
             <button
               type="button"
               onClick={onStop}
-              aria-label="Parar geração"
-              title="Parar geração"
+              aria-label="Parar resposta"
+              title="Parar resposta"
               className="mb-0.5 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-teal-700 text-white transition hover:bg-teal-800 dark:bg-teal-600 dark:hover:bg-teal-500"
             >
               <svg
