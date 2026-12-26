@@ -40,7 +40,7 @@ const ChatPage: React.FC = () => {
   }, [chat.currentConversation]);
 
   return (
-    <div className="relative flex h-screen bg-teal-50/40 dark:bg-[#020808]">
+    <div className="relative flex h-dvh bg-teal-50/40 dark:bg-[#020808]">
       <ConversationSidebar
         open={chat.sidebarOpen}
         firstName={user?.firstName}
