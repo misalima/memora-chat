@@ -3,7 +3,9 @@ import { useChatStream } from './useChatStream';
 import { useConversations } from './useConversations';
 import { useDeleteConversation } from './useDeleteConversation';
 
-export function useChatSession() {
+export function useChatSession(
+  onAssistantIdRemap?: (from: string, to: string) => void,
+) {
   const [loading, setLoading] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -31,6 +33,7 @@ export function useChatSession() {
     },
     setErrorMessage,
     setLoading,
+    onAssistantIdRemap,
   });
 
   const deletion = useDeleteConversation({
@@ -74,6 +77,7 @@ export function useChatSession() {
     conversations: conversationsState.conversations,
     currentConversation: conversationsState.currentConversation,
     messages: stream.messages,
+    memoryByAssistantId: stream.memoryByAssistantId,
     inputMessage: stream.inputMessage,
     setInputMessage: stream.setInputMessage,
     loading,
@@ -88,6 +92,7 @@ export function useChatSession() {
     inputRef: stream.inputRef,
     resizeInput: stream.resizeInput,
     handleSendMessage: stream.handleSendMessage,
+    stopGeneration: stream.stopGeneration,
     handleNewConversation,
     openConversation,
     askDeleteConversation: deletion.askDeleteConversation,

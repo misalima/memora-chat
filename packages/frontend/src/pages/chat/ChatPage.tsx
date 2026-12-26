@@ -1,17 +1,58 @@
+import { useEffect, useRef } from 'react';
 import { getCurrentUser } from '../../services/auth/authService';
 import { ChatComposer } from '../../components/chat/ChatComposer';
 import { ConversationSidebar } from '../../components/chat/ConversationSidebar';
 import { DeleteConversationDialog } from '../../components/chat/DeleteConversationDialog';
 import { ErrorBanner } from '../../components/chat/ErrorBanner';
 import { MessageList } from '../../components/chat/MessageList';
+import { MemoryPanel } from '../../components/memory/MemoryPanel';
 import { useChatSession } from './useChatSession';
+import { useMemoryPanel } from './useMemoryPanel';
 
 const ChatPage: React.FC = () => {
   const user = getCurrentUser();
-  const chat = useChatSession();
+  const memoryPanel = useMemoryPanel();
+  const chat = useChatSession(memoryPanel.remapAssistantId);
+  const selectedMemory = memoryPanel.selectedAssistantId
+    ? (chat.memoryByAssistantId[memoryPanel.selectedAssistantId] ?? null)
+    : null;
+  const previousConversationRef = useRef(chat.currentConversation);
+
+  const pickSuggestion = (text: string) => {
+    chat.setInputMessage(text);
+    requestAnimationFrame(() => {
+      chat.resizeInput();
+      chat.inputRef.current?.focus();
+    });
+  };
+
+  useEffect(() => {
+    const previous = previousConversationRef.current;
+    previousConversationRef.current = chat.currentConversation;
+    const switchedExisting =
+      previous !== null && previous !== chat.currentConversation;
+    const startedNew = previous !== null && chat.currentConversation === null;
+    if (switchedExisting || startedNew) {
+      memoryPanel.close();
+    }
+    // Close when switching conversations; close is stable.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chat.currentConversation]);
+
+  useEffect(() => {
+    if (
+      memoryPanel.open &&
+      memoryPanel.selectedAssistantId &&
+      !selectedMemory
+    ) {
+      memoryPanel.close();
+    }
+    // Drop the panel if its assistant id lost memory metadata.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [memoryPanel.open, memoryPanel.selectedAssistantId, selectedMemory]);
 
   return (
-    <div className="relative flex h-screen bg-teal-50/40 dark:bg-[#020808]">
+    <div className="relative flex h-dvh bg-teal-50/40 dark:bg-[#020808]">
       <ConversationSidebar
         open={chat.sidebarOpen}
         firstName={user?.firstName}
@@ -58,7 +99,13 @@ const ChatPage: React.FC = () => {
           messages={chat.messages}
           loading={chat.loading}
           sending={chat.sending}
+          firstName={user?.firstName}
           endRef={chat.messagesEndRef}
+          memoryByAssistantId={chat.memoryByAssistantId}
+          selectedAssistantId={memoryPanel.selectedAssistantId}
+          memoryPanelOpen={memoryPanel.open}
+          onToggleMemory={memoryPanel.toggleFor}
+          onPickSuggestion={pickSuggestion}
         />
 
         {chat.errorMessage && (
@@ -75,8 +122,15 @@ const ChatPage: React.FC = () => {
           onChange={chat.setInputMessage}
           onResize={chat.resizeInput}
           onSubmit={chat.handleSendMessage}
+          onStop={chat.stopGeneration}
         />
       </div>
+
+      <MemoryPanel
+        memory={selectedMemory}
+        open={memoryPanel.open}
+        onClose={memoryPanel.close}
+      />
 
       {chat.deleteTarget && (
         <DeleteConversationDialog

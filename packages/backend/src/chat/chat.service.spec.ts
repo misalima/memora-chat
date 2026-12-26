@@ -103,6 +103,59 @@ describe('ChatService', () => {
     expect(prisma.message.create).toHaveBeenCalledTimes(1);
   });
 
+  it('emits memory metadata right after conversationReady', async () => {
+    const { service, llm, memory } = setup();
+    memory.buildContext.mockResolvedValue({
+      summary: 'O usuário falou de gatos.',
+      recentMessages: [
+        { id: 'm1', role: 'user', content: 'oi' },
+        { id: 'm2', role: 'assistant', content: 'olá' },
+      ],
+      relevantMessages: [
+        {
+          messageId: 'old-1',
+          role: 'user',
+          content: 'gosto de felinos',
+          similarity: 0.8424,
+          createdAt: new Date('2026-12-20T18:03:11.000Z'),
+        },
+      ],
+    });
+    llm.streamResponse.mockImplementation(async function* () {
+      await Promise.resolve();
+      yield 'olá';
+    });
+
+    const events: { event: string; data: Record<string, unknown> }[] = [];
+    for await (const event of service.streamMessage('user-1', {
+      content: 'oi',
+    })) {
+      events.push(event);
+    }
+
+    expect(events[0].event).toBe('conversationReady');
+    expect(events[1]).toEqual({
+      event: 'memory',
+      data: {
+        conversationId: 'conv-1',
+        userMessageId: 'user-msg',
+        shortTermCount: 2,
+        summaryUsed: true,
+        summaryPreview: 'O usuário falou de gatos.',
+        excerpts: [
+          {
+            id: 'old-1',
+            role: 'user',
+            snippet: 'gosto de felinos',
+            similarity: 0.842,
+            createdAt: '2026-12-20T18:03:11.000Z',
+          },
+        ],
+      },
+    });
+    expect(events[2].event).toBe('token');
+  });
+
   it('streams tokens and finishes with the same saved reply', async () => {
     const { service, llm } = setup();
     llm.streamResponse.mockImplementation(async function* () {
@@ -120,18 +173,19 @@ describe('ChatService', () => {
 
     expect(events.map((event) => event.event)).toEqual([
       'conversationReady',
+      'memory',
       'token',
       'token',
       'done',
       'titleUpdated',
     ]);
-    expect(events[1]).toEqual({ event: 'token', data: { t: 'olá' } });
-    expect(events[3].data).toMatchObject({
+    expect(events[2]).toEqual({ event: 'token', data: { t: 'olá' } });
+    expect(events[4].data).toMatchObject({
       content: 'olá mundo',
       conversationId: 'conv-1',
     });
-    expect(events[3].data).not.toHaveProperty('title');
-    expect(events[4]).toEqual({
+    expect(events[4].data).not.toHaveProperty('title');
+    expect(events[5]).toEqual({
       event: 'titleUpdated',
       data: { conversationId: 'conv-1', title: 'Gatos' },
     });
@@ -155,6 +209,7 @@ describe('ChatService', () => {
 
     expect(events.map((event) => event.event)).toEqual([
       'conversationReady',
+      'memory',
       'token',
       'done',
     ]);
@@ -181,9 +236,10 @@ describe('ChatService', () => {
 
     expect(events.map((event) => event.event)).toEqual([
       'conversationReady',
+      'memory',
       'error',
     ]);
-    expect(events[1].data).toEqual({
+    expect(events[2].data).toEqual({
       code: 'timeout',
       message: LLM_ERROR_MESSAGES.timeout,
     });
@@ -207,11 +263,12 @@ describe('ChatService', () => {
 
     expect(events.map((event) => event.event)).toEqual([
       'conversationReady',
+      'memory',
       'token',
       'done',
       'titleUpdated',
     ]);
-    expect(events[2].data).toMatchObject({
+    expect(events[3].data).toMatchObject({
       content: 'olá',
       partial: true,
     });
@@ -243,6 +300,7 @@ describe('ChatService', () => {
 
     expect(events.map((event) => event.event)).toEqual([
       'conversationReady',
+      'memory',
       'token',
     ]);
     expect(prisma.message.create).toHaveBeenCalledTimes(2);
@@ -273,6 +331,9 @@ describe('ChatService', () => {
 
     await expect(stream.next()).resolves.toMatchObject({
       value: { event: 'conversationReady' },
+    });
+    await expect(stream.next()).resolves.toMatchObject({
+      value: { event: 'memory' },
     });
     await expect(stream.next()).resolves.toMatchObject({
       value: { event: 'token', data: { t: 'olá' } },

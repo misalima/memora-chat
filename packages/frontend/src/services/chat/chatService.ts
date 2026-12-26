@@ -1,5 +1,8 @@
 import api from '../api';
 import { handleUnauthorized } from '../auth/session';
+import type { MemoryMeta } from '../../pages/chat/types';
+
+export type { MemoryExcerpt, MemoryMeta } from '../../pages/chat/types';
 
 export interface SendMessageData {
   content: string;
@@ -20,12 +23,14 @@ export interface StreamHandlers {
     partial?: true;
   }) => void;
   onTitleUpdated?: (data: { conversationId: string; title: string }) => void;
+  onMemory?: (data: MemoryMeta) => void;
   onError?: (message: string) => void;
 }
 
 export const sendMessageStream = async (
   data: SendMessageData,
   handlers: StreamHandlers,
+  signal?: AbortSignal,
 ) => {
   const token = localStorage.getItem('token');
   const response = await fetch('/api/chat/send/stream', {
@@ -36,6 +41,7 @@ export const sendMessageStream = async (
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
     body: JSON.stringify(data),
+    signal,
   });
 
   if (response.status === 401) {
@@ -61,6 +67,7 @@ export const sendMessageStream = async (
       else if (eventName === 'token') handlers.onToken?.(payload.t ?? '');
       else if (eventName === 'done') handlers.onDone?.(payload);
       else if (eventName === 'titleUpdated') handlers.onTitleUpdated?.(payload);
+      else if (eventName === 'memory') handlers.onMemory?.(payload);
       else if (eventName === 'error') {
         handlers.onError?.(payload.message ?? 'Erro no stream');
       }

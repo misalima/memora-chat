@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import axios from 'axios';
 import { register } from '../../services/auth/authService';
+import { readApiError } from '../../services/auth/readApiError';
 import { ThemeToggle } from '../../components/ThemeToggle';
 import { AuthFooter } from '../../components/AuthFooter';
+import { PasswordField } from '../../components/auth/PasswordField';
 
 const fieldClass =
   'mt-1 block w-full rounded-xl border border-teal-100 bg-white px-3 py-2.5 text-teal-950 shadow-none focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/30 dark:border-white/10 dark:bg-[#0a1414] dark:text-teal-50 dark:focus:border-teal-500 dark:focus:ring-teal-500/30';
@@ -26,12 +27,9 @@ const Register: React.FC = () => {
 
     try {
       await register(form);
-      navigate('/login');
+      navigate('/chat');
     } catch (err: unknown) {
-      const message = axios.isAxiosError<{ message?: string }>(err)
-        ? err.response?.data?.message
-        : undefined;
-      setError(message || 'Erro ao cadastrar');
+      setError(readApiError(err, 'Erro ao cadastrar'));
     } finally {
       setLoading(false);
     }
@@ -54,7 +52,7 @@ const Register: React.FC = () => {
           <h2 className="font-display text-center text-3xl font-semibold tracking-tight text-teal-900 dark:text-teal-100">
             Memora
           </h2>
-          <p className="text-center text-sm text-gray-600 dark:text-teal-300/70">
+          <p className="text-center text-sm text-teal-800/80 dark:text-teal-300/70">
             Crie sua conta
           </p>
         </div>
@@ -62,63 +60,76 @@ const Register: React.FC = () => {
         <form className="space-y-6" onSubmit={handleSubmit}>
           <div className="space-y-4">
             <div>
-              <label className="block text-sm font-medium text-teal-900 dark:text-teal-100">
+              <label
+                htmlFor="register-first-name"
+                className="block text-sm font-medium text-teal-900 dark:text-teal-100"
+              >
                 Nome
               </label>
               <input
+                id="register-first-name"
                 type="text"
                 value={form.firstName}
                 onChange={(e) =>
                   setForm({ ...form, firstName: e.target.value })
                 }
+                autoComplete="given-name"
                 className={fieldClass}
                 required
               />
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-teal-900 dark:text-teal-100">
+              <label
+                htmlFor="register-last-name"
+                className="block text-sm font-medium text-teal-900 dark:text-teal-100"
+              >
                 Sobrenome
               </label>
               <input
+                id="register-last-name"
                 type="text"
                 value={form.lastName}
                 onChange={(e) => setForm({ ...form, lastName: e.target.value })}
+                autoComplete="family-name"
                 className={fieldClass}
                 required
               />
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-teal-900 dark:text-teal-100">
+              <label
+                htmlFor="register-email"
+                className="block text-sm font-medium text-teal-900 dark:text-teal-100"
+              >
                 Email
               </label>
               <input
+                id="register-email"
                 type="email"
                 value={form.email}
                 onChange={(e) => setForm({ ...form, email: e.target.value })}
+                autoComplete="email"
                 className={fieldClass}
                 required
               />
             </div>
 
-            <div>
-              <label className="block text-sm font-medium text-teal-900 dark:text-teal-100">
-                Senha
-              </label>
-              <input
-                type="password"
-                value={form.password}
-                onChange={(e) => setForm({ ...form, password: e.target.value })}
-                className={fieldClass}
-                required
-                minLength={6}
-              />
-            </div>
+            <PasswordField
+              id="register-password"
+              label="Senha"
+              value={form.password}
+              onChange={(password) => setForm({ ...form, password })}
+              autoComplete="new-password"
+              minLength={6}
+            />
           </div>
 
           {error && (
-            <div className="text-center text-sm text-red-600 dark:text-rose-400">
+            <div
+              role="alert"
+              className="text-center text-sm text-red-600 dark:text-rose-400"
+            >
               {error}
             </div>
           )}

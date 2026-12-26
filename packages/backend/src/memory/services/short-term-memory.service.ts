@@ -35,6 +35,7 @@ export class ShortTermMemoryService {
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: this.limit,
       select: {
+        id: true,
         role: true,
         content: true,
       },
@@ -42,6 +43,7 @@ export class ShortTermMemoryService {
 
     // Reverse to chronological order (was fetched newest-first for the LIMIT)
     return messages.reverse().map((message) => ({
+      id: message.id,
       role: toMessageRole(message.role),
       content: message.content,
     }));

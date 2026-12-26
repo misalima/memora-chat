@@ -5,6 +5,7 @@ interface ChatComposerProps {
   onChange: (value: string) => void;
   onResize: () => void;
   onSubmit: (event: React.FormEvent<HTMLFormElement>) => void;
+  onStop: () => void;
 }
 
 export function ChatComposer({
@@ -14,10 +15,17 @@ export function ChatComposer({
   onChange,
   onResize,
   onSubmit,
+  onStop,
 }: ChatComposerProps) {
   return (
     <form
-      onSubmit={onSubmit}
+      onSubmit={(event) => {
+        if (sending) {
+          event.preventDefault();
+          return;
+        }
+        onSubmit(event);
+      }}
       className="border-t border-teal-100 bg-white dark:border-white/10 dark:bg-[#020808]"
     >
       <div className="mx-auto w-full max-w-3xl px-4 py-3">
@@ -33,37 +41,58 @@ export function ChatComposer({
             onKeyDown={(e) => {
               if (e.key === 'Enter' && !e.shiftKey) {
                 e.preventDefault();
-                e.currentTarget.form?.requestSubmit();
+                if (!sending) {
+                  e.currentTarget.form?.requestSubmit();
+                }
               }
             }}
             placeholder="Digite sua mensagem..."
-            disabled={sending}
-            className="max-h-40 min-h-[44px] flex-1 resize-none bg-transparent px-1 py-2.5 text-base leading-6 text-teal-950 placeholder:text-gray-400 focus:outline-none disabled:opacity-60 dark:text-teal-50 dark:placeholder:text-teal-400/60"
+            className="max-h-40 min-h-[44px] flex-1 resize-none bg-transparent px-1 py-2.5 text-base leading-6 text-teal-950 placeholder:text-teal-800/50 focus:outline-none dark:text-teal-50 dark:placeholder:text-teal-400/60"
           />
-          <button
-            type="submit"
-            disabled={sending || !value.trim()}
-            aria-label="Enviar"
-            title="Enviar"
-            className="mb-0.5 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-teal-700 text-white transition hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-teal-600 dark:hover:bg-teal-500"
-          >
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.8"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              className="h-5 w-5"
-              aria-hidden="true"
+          {sending ? (
+            <button
+              type="button"
+              onClick={onStop}
+              aria-label="Parar geração"
+              title="Parar geração"
+              className="mb-0.5 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-teal-700 text-white transition hover:bg-teal-800 dark:bg-teal-600 dark:hover:bg-teal-500"
             >
-              <path d="M22 2L11 13" />
-              <path d="M22 2L15 22l-4-9-9-4 20-7z" />
-            </svg>
-          </button>
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                viewBox="0 0 24 24"
+                fill="currentColor"
+                className="h-4 w-4"
+                aria-hidden="true"
+              >
+                <rect x="6" y="6" width="12" height="12" rx="1.5" />
+              </svg>
+            </button>
+          ) : (
+            <button
+              type="submit"
+              disabled={!value.trim()}
+              aria-label="Enviar"
+              title="Enviar"
+              className="mb-0.5 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-teal-700 text-white transition hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-teal-600 dark:hover:bg-teal-500"
+            >
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="h-5 w-5"
+                aria-hidden="true"
+              >
+                <path d="M22 2L11 13" />
+                <path d="M22 2L15 22l-4-9-9-4 20-7z" />
+              </svg>
+            </button>
+          )}
         </div>
-        <p className="mt-2 text-center text-xs text-gray-400 dark:text-teal-400/60">
+        <p className="mt-2 text-center text-xs text-teal-800/60 dark:text-teal-400/60">
           Enter envia · Shift+Enter quebra linha
         </p>
       </div>

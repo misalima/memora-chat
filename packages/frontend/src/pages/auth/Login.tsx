@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import axios from 'axios';
 import { login } from '../../services/auth/authService';
+import { readApiError } from '../../services/auth/readApiError';
 import { ThemeToggle } from '../../components/ThemeToggle';
 import { AuthFooter } from '../../components/AuthFooter';
+import { PasswordField } from '../../components/auth/PasswordField';
 
 const fieldClass =
   'mt-1 block w-full rounded-xl border border-teal-100 bg-white px-3 py-2.5 text-teal-950 shadow-none focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/30 dark:border-white/10 dark:bg-[#0a1414] dark:text-teal-50 dark:focus:border-teal-500 dark:focus:ring-teal-500/30';
@@ -29,10 +30,7 @@ const Login: React.FC = () => {
       await login({ email, password });
       navigate('/chat');
     } catch (err: unknown) {
-      const message = axios.isAxiosError<{ message?: string }>(err)
-        ? err.response?.data?.message
-        : undefined;
-      setError(message || 'Erro ao fazer login');
+      setError(readApiError(err, 'Erro ao fazer login'));
     } finally {
       setLoading(false);
     }
@@ -55,7 +53,7 @@ const Login: React.FC = () => {
           <h2 className="font-display text-center text-3xl font-semibold tracking-tight text-teal-900 dark:text-teal-100">
             Memora
           </h2>
-          <p className="text-center text-sm text-gray-600 dark:text-teal-300/70">
+          <p className="text-center text-sm text-teal-800/80 dark:text-teal-300/70">
             Entre com sua conta
           </p>
         </div>
@@ -63,34 +61,37 @@ const Login: React.FC = () => {
         <form className="space-y-6" onSubmit={handleSubmit}>
           <div className="space-y-4">
             <div>
-              <label className="block text-sm font-medium text-teal-900 dark:text-teal-100">
+              <label
+                htmlFor="login-email"
+                className="block text-sm font-medium text-teal-900 dark:text-teal-100"
+              >
                 Email
               </label>
               <input
+                id="login-email"
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
+                autoComplete="email"
                 className={fieldClass}
                 required
               />
             </div>
 
-            <div>
-              <label className="block text-sm font-medium text-teal-900 dark:text-teal-100">
-                Senha
-              </label>
-              <input
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className={fieldClass}
-                required
-              />
-            </div>
+            <PasswordField
+              id="login-password"
+              label="Senha"
+              value={password}
+              onChange={setPassword}
+              autoComplete="current-password"
+            />
           </div>
 
           {error && (
-            <div className="text-center text-sm text-red-600 dark:text-rose-400">
+            <div
+              role="alert"
+              className="text-center text-sm text-red-600 dark:text-rose-400"
+            >
               {error}
             </div>
           )}

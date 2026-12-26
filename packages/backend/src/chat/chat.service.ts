@@ -13,6 +13,7 @@ import { StreamAbortedError } from 'src/llm/inference';
 import { LlmError, LLM_ERROR_MESSAGES } from 'src/llm/llm-error';
 import type { MessageRole } from 'src/common/types/message-role';
 import type { ChatStreamEvent } from './chat-stream.types';
+import { buildMemoryMeta } from './memory-meta';
 
 @Injectable()
 export class ChatService {
@@ -55,7 +56,7 @@ export class ChatService {
 
   /**
    * Same turn as sendMessage, but yields SSE-ready events while the model streams.
-   * Events: conversationReady → token* → done → titleUpdated | error
+   * Events: conversationReady → memory → token* → done → titleUpdated | error
    */
   async *streamMessage(
     userId: string,
@@ -70,6 +71,11 @@ export class ChatService {
     yield {
       event: 'conversationReady',
       data: { conversationId, userMessageId: userMessage.id },
+    };
+
+    yield {
+      event: 'memory',
+      data: buildMemoryMeta(conversationId, userMessage.id, context),
     };
 
     let responseText = '';

@@ -58,6 +58,7 @@ export class LongTermMemoryService {
       const relevant = results
         .filter((r) => Number(r.similarity) >= this.similarityThreshold)
         .map((r) => ({
+          messageId: r.messageId,
           content: r.content,
           role: toMessageRole(r.role),
           similarity: Number(r.similarity),
