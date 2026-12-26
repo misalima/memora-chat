@@ -89,6 +89,7 @@ export function useChatSession() {
     inputRef: stream.inputRef,
     resizeInput: stream.resizeInput,
     handleSendMessage: stream.handleSendMessage,
+    stopGeneration: stream.stopGeneration,
     handleNewConversation,
     openConversation,
     askDeleteConversation: deletion.askDeleteConversation,

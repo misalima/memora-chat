@@ -110,6 +110,7 @@ const ChatPage: React.FC = () => {
           onChange={chat.setInputMessage}
           onResize={chat.resizeInput}
           onSubmit={chat.handleSendMessage}
+          onStop={chat.stopGeneration}
         />
       </div>
 

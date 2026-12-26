@@ -30,6 +30,7 @@ export interface StreamHandlers {
 export const sendMessageStream = async (
   data: SendMessageData,
   handlers: StreamHandlers,
+  signal?: AbortSignal,
 ) => {
   const token = localStorage.getItem('token');
   const response = await fetch('/api/chat/send/stream', {
@@ -40,6 +41,7 @@ export const sendMessageStream = async (
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
     body: JSON.stringify(data),
+    signal,
   });
 
   if (response.status === 401) {

@@ -51,6 +51,7 @@ export function useChatStream({
   const sendingRef = useRef(false);
   const streamingConversationIdRef = useRef<string | null>(null);
   const activeSendIdRef = useRef(0);
+  const abortControllerRef = useRef<AbortController | null>(null);
 
   const resizeInput = () => {
     const el = inputRef.current;
@@ -132,6 +133,8 @@ export function useChatStream({
     sendingRef.current = true;
     setSending(true);
     setErrorMessage(null);
+    const abortController = new AbortController();
+    abortControllerRef.current = abortController;
     const messageContent = inputMessage;
     setInputMessage('');
     requestAnimationFrame(() => {
@@ -311,6 +314,7 @@ export function useChatStream({
             );
           },
         },
+        abortController.signal,
       );
 
       if (isActiveSend() && conversationId) {
@@ -318,6 +322,49 @@ export function useChatStream({
       }
     } catch (error) {
       if (!isActiveSend()) return;
+      const aborted =
+        (error instanceof DOMException && error.name === 'AbortError') ||
+        (error instanceof Error && error.name === 'AbortError');
+      if (aborted) {
+        if (!assistantContent) {
+          updateStreamingMessages(streamingConversationIdRef.current, (prev) =>
+            prev.filter((msg) => msg.id !== assistantId),
+          );
+          if (!streamingConversationIdRef.current) {
+            setMessages((prev) => prev.filter((msg) => msg.id !== assistantId));
+          }
+        } else {
+          const stoppedId = `stopped-${Date.now()}`;
+          const stoppedMessage: Message = {
+            id: stoppedId,
+            role: 'assistant',
+            content: assistantContent,
+            createdAt: new Date().toISOString(),
+          };
+          updateStreamingMessages(streamingConversationIdRef.current, (prev) =>
+            prev.map((msg) => (msg.id === assistantId ? stoppedMessage : msg)),
+          );
+          if (!streamingConversationIdRef.current) {
+            setMessages((prev) =>
+              prev.map((msg) =>
+                msg.id === assistantId ? stoppedMessage : msg,
+              ),
+            );
+          }
+          setMemoryByAssistantId((prev) => {
+            const current = prev[assistantId];
+            if (!current) return prev;
+            return { ...prev, [stoppedId]: current };
+          });
+        }
+        const reloadId = conversationId ?? streamingConversationIdRef.current;
+        if (reloadId) {
+          window.setTimeout(() => {
+            void loadMessages(reloadId);
+          }, 250);
+        }
+        return;
+      }
       console.error('Error sending message:', error);
       if (error instanceof Error && error.message === 'Sessão expirada') {
         return;
@@ -349,8 +396,13 @@ export function useChatStream({
         sendingRef.current = false;
         setSending(false);
         streamingConversationIdRef.current = null;
+        abortControllerRef.current = null;
       }
     }
+  };
+
+  const stopGeneration = () => {
+    abortControllerRef.current?.abort();
   };
 
   return {
@@ -363,6 +415,7 @@ export function useChatStream({
     streamingConversationIdRef,
     loadMessages,
     handleSendMessage,
+    stopGeneration,
     inputRef,
     resizeInput,
     messagesEndRef,
