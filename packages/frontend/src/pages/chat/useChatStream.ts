@@ -485,7 +485,7 @@ export function useChatStream({
               return [
                 {
                   id: done.conversationId,
-                  title: 'Nova conversa',
+                  title: 'Novo Chat',
                   lastMessage: done.content,
                   updatedAt: new Date().toISOString(),
                 },

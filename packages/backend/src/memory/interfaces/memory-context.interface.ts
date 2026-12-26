@@ -17,6 +17,9 @@ export interface MemoryContext {
 
   /** Fatos duráveis sobre o usuário, vindos desta ou de outras conversas */
   userMemories: RetrievedUserMemory[];
+
+  /** Instruções personalizadas do usuário (tom, formato, idioma) */
+  customInstructions: string | null;
 }
 
 export interface RelevantMessage {

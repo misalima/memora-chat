@@ -5,6 +5,7 @@ import { PrismaModule } from './prisma/prisma.module';
 import { ChatModule } from './chat/chat.module';
 import { LlmModule } from './llm/llm.module';
 import { MemoryModule } from './memory/memory.module';
+import { UsersModule } from './users/users.module';
 
 @Module({
   imports: [
@@ -14,6 +15,7 @@ import { MemoryModule } from './memory/memory.module';
     }),
     PrismaModule,
     AuthModule,
+    UsersModule,
     ChatModule,
     LlmModule,
     MemoryModule,

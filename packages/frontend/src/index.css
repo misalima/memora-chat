@@ -68,6 +68,14 @@ a {
   animation: dialog-panel-in 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .sidebar-conv-enter,
+  .dialog-backdrop,
+  .dialog-panel {
+    animation: none !important;
+  }
+}
+
 .markdown-preview {
   display: -webkit-box;
   -webkit-box-orient: vertical;

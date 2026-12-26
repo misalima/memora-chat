@@ -52,11 +52,7 @@ export class ChatService {
     }
 
     const reply = await this.finishTurn(userId, conversationId, responseText);
-    this.userMemoryExtraction.schedule({
-      userId,
-      conversationId,
-      userMessage: dto.content,
-    });
+    void this.maybeExtractUserMemory(userId, conversationId, dto.content);
     void this.maybeSetAiTitle(conversationId, dto.content, responseText).catch(
       (error) => {
         const message = error instanceof Error ? error.message : String(error);
@@ -148,11 +144,7 @@ export class ChatService {
       yield { event: 'done', data: reply };
 
       if (!partial) {
-        this.userMemoryExtraction.schedule({
-          userId,
-          conversationId,
-          userMessage: dto.content,
-        });
+        void this.maybeExtractUserMemory(userId, conversationId, dto.content);
       }
 
       try {
@@ -206,7 +198,7 @@ export class ChatService {
   private async resolveConversation(userId: string, conversationId?: string) {
     if (!conversationId) {
       const created = await this.prisma.conversation.create({
-        data: { title: 'Nova conversa', userId },
+        data: { title: 'Novo Chat', userId },
       });
       this.logger.log(`New conversation created with ID: ${created.id}`);
       return created.id;
@@ -258,6 +250,26 @@ export class ChatService {
       const message = err instanceof Error ? err.message : String(err);
       this.logger.error(`Failed to persist ${role} embedding: ${message}`);
     });
+  }
+
+  /** Skip fact extraction when the user paused cross-conversation memory. */
+  private async maybeExtractUserMemory(
+    userId: string,
+    conversationId: string,
+    userMessage: string,
+  ) {
+    try {
+      const enabled = await this.memoryService.isMemoryEnabled(userId);
+      if (!enabled) return;
+      this.userMemoryExtraction.schedule({
+        userId,
+        conversationId,
+        userMessage,
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.logger.warn(`User memory extraction gate failed: ${message}`);
+    }
   }
 
   /** After the first user+assistant pair, ask the LLM for a short sidebar title. */

@@ -1,3 +1,4 @@
+import { PrismaService } from 'src/prisma/prisma.service';
 import { EmbeddingService } from './services/embedding.service';
 import { LongTermMemoryService } from './services/long-term-memory.service';
 import { RollingSummaryService } from './services/rolling-summary.service';
@@ -6,7 +7,13 @@ import { VectorStoreService } from './services/vector-store.service';
 import { UserMemoryService } from './user-memory/user-memory.service';
 import { MemoryService } from './memory.service';
 
-function setup(isMock = false) {
+function setup(
+  isMock = false,
+  preferences: {
+    memoryEnabled?: boolean;
+    customInstructions?: string | null;
+  } = {},
+) {
   const shortTerm = {
     getRecentMessages: jest.fn().mockResolvedValue([{ id: 'm1' }]),
   };
@@ -25,6 +32,14 @@ function setup(isMock = false) {
   const userMemory = {
     retrieveForPrompt: jest.fn().mockResolvedValue([{ id: 'um-1' }]),
   };
+  const prisma = {
+    user: {
+      findUnique: jest.fn().mockResolvedValue({
+        memoryEnabled: preferences.memoryEnabled ?? true,
+        customInstructions: preferences.customInstructions ?? null,
+      }),
+    },
+  };
 
   const service = new MemoryService(
     shortTerm as unknown as ShortTermMemoryService,
@@ -33,9 +48,18 @@ function setup(isMock = false) {
     embedding as unknown as EmbeddingService,
     vectorStore as unknown as VectorStoreService,
     userMemory as unknown as UserMemoryService,
+    prisma as unknown as PrismaService,
   );
 
-  return { service, shortTerm, longTerm, rolling, embedding, userMemory };
+  return {
+    service,
+    shortTerm,
+    longTerm,
+    rolling,
+    embedding,
+    userMemory,
+    prisma,
+  };
 }
 
 describe('MemoryService.buildContext', () => {
@@ -62,6 +86,7 @@ describe('MemoryService.buildContext', () => {
       [0.1, 0.2],
     );
     expect(context.userMemories).toEqual([{ id: 'um-1' }]);
+    expect(context.customInstructions).toBeNull();
   });
 
   it('skips embedding generation in mock mode', async () => {
@@ -76,5 +101,18 @@ describe('MemoryService.buildContext', () => {
       undefined,
     );
     expect(userMemory.retrieveForPrompt).toHaveBeenCalledWith('user-1', null);
+  });
+
+  it('skips user memory retrieval when memoryEnabled is false', async () => {
+    const { service, userMemory } = setup(false, {
+      memoryEnabled: false,
+      customInstructions: 'Respostas curtas.',
+    });
+
+    const context = await service.buildContext('user-1', 'conv-1', 'pergunta');
+
+    expect(userMemory.retrieveForPrompt).not.toHaveBeenCalled();
+    expect(context.userMemories).toEqual([]);
+    expect(context.customInstructions).toBe('Respostas curtas.');
   });
 });

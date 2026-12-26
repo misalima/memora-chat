@@ -43,6 +43,8 @@ describe('AuthService', () => {
       password: await bcrypt.hash('secret1', 4),
       firstName: 'Ana',
       lastName: 'Lima',
+      memoryEnabled: true,
+      customInstructions: null,
       createdAt: new Date('2026-01-01T00:00:00.000Z'),
     });
 
@@ -53,7 +55,12 @@ describe('AuthService', () => {
 
     expect(result.token).toBe('token');
     expect(result.user).not.toHaveProperty('password');
-    expect(result.user).toMatchObject({ id: 'user-1', email: 'a@b.com' });
+    expect(result.user).toMatchObject({
+      id: 'user-1',
+      email: 'a@b.com',
+      memoryEnabled: true,
+      customInstructions: null,
+    });
   });
 
   it('rejects a wrong password', async () => {

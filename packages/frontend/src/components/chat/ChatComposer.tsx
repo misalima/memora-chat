@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef } from 'react';
+import { useDictationLang } from '../../hooks/useDictationLang';
 import {
   appendDictationSegment,
   clampComposerText,
@@ -54,8 +55,9 @@ export function ChatComposer({
     [onChange],
   );
 
+  const { lang: dictationLang } = useDictationLang();
   const dictation = useSpeechDictation({
-    lang: 'pt-BR',
+    lang: dictationLang,
     onFinalTranscript: handleFinalTranscript,
   });
 
