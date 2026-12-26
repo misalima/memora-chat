@@ -1,52 +1,45 @@
 import { DaySeparator } from './DaySeparator';
+import { EmptyChatState } from './EmptyChatState';
 import { isSameLocalDay } from './dayLabels';
 import { MessageItem } from './MessageItem';
+import { MessageListSkeleton } from './MessageListSkeleton';
 import type { MemoryMeta, Message } from '../../pages/chat/types';
 
 interface MessageListProps {
   messages: Message[];
   loading: boolean;
   sending: boolean;
+  firstName?: string;
   endRef: React.RefObject<HTMLDivElement | null>;
   memoryByAssistantId: Record<string, MemoryMeta>;
   selectedMemory: MemoryMeta | null;
   memoryPanelOpen: boolean;
   onToggleMemory: (assistantId: string, trigger: HTMLElement) => void;
+  onPickSuggestion: (text: string) => void;
 }
 
 export function MessageList({
   messages,
   loading,
   sending,
+  firstName,
   endRef,
   memoryByAssistantId,
   selectedMemory,
   memoryPanelOpen,
   onToggleMemory,
+  onPickSuggestion,
 }: MessageListProps) {
   return (
     <div className="flex-1 overflow-y-auto">
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-6">
         {loading && !messages.length ? (
-          <div className="text-center text-teal-800/70 dark:text-teal-300/70">
-            Carregando mensagens...
-          </div>
+          <MessageListSkeleton />
         ) : messages.length === 0 ? (
-          <div className="mt-10 text-center text-teal-800/70 dark:text-teal-300/70">
-            <img
-              src="/favicon.svg"
-              alt=""
-              width={48}
-              height={48}
-              className="mx-auto mb-4 h-12 w-12 opacity-80"
-            />
-            <p className="font-display text-teal-900 dark:text-teal-100">
-              Envie uma mensagem para começar!
-            </p>
-            <p className="mt-2 text-sm">
-              O Memora lembra do contexto da conversa.
-            </p>
-          </div>
+          <EmptyChatState
+            firstName={firstName}
+            onPickSuggestion={onPickSuggestion}
+          />
         ) : (
           messages.map((msg, index) => {
             const createdAt = new Date(msg.createdAt);

@@ -18,6 +18,14 @@ const ChatPage: React.FC = () => {
     : null;
   const previousConversationRef = useRef(chat.currentConversation);
 
+  const pickSuggestion = (text: string) => {
+    chat.setInputMessage(text);
+    requestAnimationFrame(() => {
+      chat.resizeInput();
+      chat.inputRef.current?.focus();
+    });
+  };
+
   useEffect(() => {
     const previous = previousConversationRef.current;
     previousConversationRef.current = chat.currentConversation;
@@ -79,11 +87,13 @@ const ChatPage: React.FC = () => {
           messages={chat.messages}
           loading={chat.loading}
           sending={chat.sending}
+          firstName={user?.firstName}
           endRef={chat.messagesEndRef}
           memoryByAssistantId={chat.memoryByAssistantId}
           selectedMemory={selectedMemory}
           memoryPanelOpen={memoryPanel.open}
           onToggleMemory={memoryPanel.toggleFor}
+          onPickSuggestion={pickSuggestion}
         />
 
         {chat.errorMessage && (

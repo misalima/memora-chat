@@ -4,6 +4,7 @@ import remarkGfm from 'remark-gfm';
 import { ThemeToggle } from '../ThemeToggle';
 import { logout } from '../../services/auth/authService';
 import type { Conversation } from '../../pages/chat/types';
+import { SidebarSkeleton } from './SidebarSkeleton';
 
 interface ConversationSidebarProps {
   open: boolean;
@@ -130,9 +131,7 @@ export function ConversationSidebar({
 
         <div className="flex-1 overflow-y-auto">
           {loading && !conversations.length ? (
-            <div className="mt-4 text-center text-gray-500 dark:text-teal-300/70">
-              Carregando...
-            </div>
+            <SidebarSkeleton />
           ) : filtered.length === 0 ? (
             <div className="mt-4 px-4 text-center text-sm text-gray-500 dark:text-teal-300/70">
               {normalizedSearch

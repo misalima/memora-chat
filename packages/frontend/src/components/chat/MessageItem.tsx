@@ -1,4 +1,5 @@
 import { MarkdownContent } from './MarkdownContent';
+import { ThinkingIndicator } from './ThinkingIndicator';
 import { MemoryChip } from '../memory/MemoryChip';
 import { shouldShowMemoryChip } from '../memory/memoryChipLabel';
 import type { MemoryMeta, Message } from '../../pages/chat/types';
@@ -67,10 +68,14 @@ export function MessageItem({
         <div className="markdown leading-relaxed text-teal-950 dark:text-teal-50">
           {message.content ? (
             <MarkdownContent content={message.content} />
+          ) : sending && message.id.startsWith('temp-assistant-') ? (
+            <ThinkingIndicator />
           ) : null}
-          {sending && message.id.startsWith('temp-assistant-') && (
-            <span className="ml-0.5 inline-block h-4 w-1.5 animate-pulse bg-teal-700 align-text-bottom dark:bg-teal-300" />
-          )}
+          {sending &&
+            message.id.startsWith('temp-assistant-') &&
+            message.content && (
+              <span className="ml-0.5 inline-block h-4 w-1.5 animate-pulse bg-teal-700 align-text-bottom motion-reduce:animate-none dark:bg-teal-300" />
+            )}
         </div>
         <div className="mt-2 flex items-center justify-between gap-3">
           {showChip && memory ? (
