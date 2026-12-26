@@ -68,7 +68,7 @@ describe('ChatService', () => {
     const reply = await service.sendMessage('user-1', { content: 'oi' });
 
     expect(prisma.conversation.create).toHaveBeenCalledWith({
-      data: { title: 'Nova conversa', userId: 'user-1' },
+      data: { title: 'Novo Chat', userId: 'user-1' },
     });
     expect(memory.buildContext).toHaveBeenCalledWith(
       'user-1',

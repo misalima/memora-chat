@@ -82,17 +82,28 @@ export function ConversationSidebar({
               Memora
             </h1>
           </div>
-          <p className="mt-2 text-sm text-gray-500 dark:text-teal-300/70">
-            Olá, {firstName}!
-          </p>
         </div>
 
         <button
           type="button"
           onClick={onNew}
-          className="mx-4 mt-4 rounded-lg bg-teal-700 px-4 py-2 text-white transition hover:bg-teal-800 dark:bg-teal-600 dark:hover:bg-teal-500"
+          className="mx-4 mt-4 inline-flex items-center justify-center gap-2 rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white transition hover:bg-teal-800 active:bg-teal-900 active:hover:bg-teal-900 dark:bg-teal-600 dark:hover:bg-teal-500 dark:active:bg-teal-800 dark:active:hover:bg-teal-800"
         >
-          + Nova Conversa
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            className="h-4 w-4 shrink-0"
+            aria-hidden="true"
+          >
+            <path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+            <path d="M18.4 2.6a2.1 2.1 0 0 1 3 3L12 15l-4 1 1-4Z" />
+          </svg>
+          Novo Chat
         </button>
 
         <div className="px-4 py-3">
@@ -144,7 +155,7 @@ export function ConversationSidebar({
                     >
                       <div className="min-w-0 flex-1">
                         <div className="truncate font-medium text-teal-950 dark:text-teal-50">
-                          {conv.title || 'Nova conversa'}
+                          {conv.title || 'Novo Chat'}
                         </div>
                         {conv.lastMessage && (
                           <div className="markdown-preview mt-1 text-teal-800/70 dark:text-teal-300/70">

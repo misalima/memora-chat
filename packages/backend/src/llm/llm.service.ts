@@ -31,7 +31,7 @@ export function cleanTitle(raw: string, fallback: string): string {
     .replace(/^["'«»\s]+|["'«»\s]+$/g, '')
     .replace(/\s+/g, ' ')
     .trim();
-  const title = cleaned || fallback.trim() || 'Nova conversa';
+  const title = cleaned || fallback.trim() || 'Novo Chat';
   return title.length > 60 ? `${title.slice(0, 57).trimEnd()}...` : title;
 }
 
@@ -178,7 +178,7 @@ export class LlmService {
     const fallback = userMessage.slice(0, 60);
 
     if (!this.inference.enabled) {
-      return cleanTitle(fallback, 'Nova conversa');
+      return cleanTitle(fallback, 'Novo Chat');
     }
 
     try {
@@ -210,7 +210,7 @@ export class LlmService {
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       this.logger.warn(`Title generation failed: ${message}`);
-      return cleanTitle(fallback, 'Nova conversa');
+      return cleanTitle(fallback, 'Novo Chat');
     }
   }
 

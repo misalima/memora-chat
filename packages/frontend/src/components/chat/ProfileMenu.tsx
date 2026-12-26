@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { logout } from '../../services/auth/authService';
 import type { SettingsTab } from '../settings/settingsTypes';
 
@@ -16,6 +16,56 @@ function initials(firstName?: string, lastName?: string, email?: string) {
   if (a) return a.toUpperCase();
   if (email?.trim()) return email.trim()[0].toUpperCase();
   return '?';
+}
+
+function MenuIcon({ children }: { children: ReactNode }) {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="h-4 w-4 shrink-0 text-teal-800/70 dark:text-teal-300/70"
+      aria-hidden="true"
+    >
+      {children}
+    </svg>
+  );
+}
+
+function SettingsIcon() {
+  return (
+    <MenuIcon>
+      <circle cx="12" cy="12" r="3" />
+      <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9c.3.6.9 1 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
+    </MenuIcon>
+  );
+}
+
+function PersonalizationIcon() {
+  return (
+    <MenuIcon>
+      <path d="M4 8h10" />
+      <path d="M18 8h2" />
+      <circle cx="16" cy="8" r="2" />
+      <path d="M4 16h2" />
+      <path d="M10 16h10" />
+      <circle cx="8" cy="16" r="2" />
+    </MenuIcon>
+  );
+}
+
+function LogoutIcon() {
+  return (
+    <MenuIcon>
+      <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+      <polyline points="16 17 21 12 16 7" />
+      <line x1="21" y1="12" x2="9" y2="12" />
+    </MenuIcon>
+  );
 }
 
 export function ProfileMenu({
@@ -74,16 +124,18 @@ export function ProfileMenu({
             type="button"
             role="menuitem"
             onClick={() => choose('geral')}
-            className="flex w-full px-3 py-2 text-left text-sm text-teal-950 hover:bg-teal-50 dark:text-teal-50 dark:hover:bg-white/[0.06]"
+            className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm text-teal-950 hover:bg-teal-50 dark:text-teal-50 dark:hover:bg-white/[0.06]"
           >
+            <SettingsIcon />
             Configurações
           </button>
           <button
             type="button"
             role="menuitem"
             onClick={() => choose('personalizacao')}
-            className="flex w-full px-3 py-2 text-left text-sm text-teal-950 hover:bg-teal-50 dark:text-teal-50 dark:hover:bg-white/[0.06]"
+            className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm text-teal-950 hover:bg-teal-50 dark:text-teal-50 dark:hover:bg-white/[0.06]"
           >
+            <PersonalizationIcon />
             Personalização
           </button>
           <div
@@ -94,8 +146,9 @@ export function ProfileMenu({
             type="button"
             role="menuitem"
             onClick={logout}
-            className="flex w-full px-3 py-2 text-left text-sm text-teal-950 hover:bg-teal-50 dark:text-teal-50 dark:hover:bg-white/[0.06]"
+            className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm text-teal-950 hover:bg-teal-50 dark:text-teal-50 dark:hover:bg-white/[0.06]"
           >
+            <LogoutIcon />
             Sair
           </button>
         </div>

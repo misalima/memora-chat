@@ -72,6 +72,7 @@ export function SettingsModal({
 
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
+        if (document.querySelector('[role="listbox"]')) return;
         onClose();
         return;
       }

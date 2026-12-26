@@ -198,7 +198,7 @@ export class ChatService {
   private async resolveConversation(userId: string, conversationId?: string) {
     if (!conversationId) {
       const created = await this.prisma.conversation.create({
-        data: { title: 'Nova conversa', userId },
+        data: { title: 'Novo Chat', userId },
       });
       this.logger.log(`New conversation created with ID: ${created.id}`);
       return created.id;

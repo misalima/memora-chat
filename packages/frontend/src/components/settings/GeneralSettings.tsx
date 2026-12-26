@@ -1,5 +1,6 @@
 import type { ThemePreference } from '../../hooks/useTheme';
 import type { DictationLang } from '../../hooks/useDictationLang';
+import { Select } from '../ui/Select';
 
 interface GeneralSettingsProps {
   themePreference: ThemePreference;
@@ -68,20 +69,16 @@ export function GeneralSettings({
         <label className="sr-only" htmlFor="dictation-lang">
           Idioma do ditado
         </label>
-        <select
+        <Select
           id="dictation-lang"
           value={dictationLang}
-          onChange={(event) =>
-            onDictationLangChange(event.target.value as DictationLang)
-          }
-          className="mt-3 w-full max-w-sm rounded-xl border border-teal-100 bg-white px-3 py-2 text-sm text-teal-950 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/30 dark:border-white/10 dark:bg-[#0a1414] dark:text-teal-50"
-        >
-          {LANG_OPTIONS.map((option) => (
-            <option key={option.id} value={option.id}>
-              {option.label}
-            </option>
-          ))}
-        </select>
+          options={LANG_OPTIONS.map((option) => ({
+            value: option.id,
+            label: option.label,
+          }))}
+          onChange={onDictationLangChange}
+          className="mt-3 w-full max-w-sm"
+        />
       </section>
     </div>
   );

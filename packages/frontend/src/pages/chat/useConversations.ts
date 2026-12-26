@@ -100,8 +100,8 @@ export function useConversations(onLoadError: (message: string) => void) {
 
   const conversationTitle = currentConversation
     ? conversations.find((c) => c.id === currentConversation)?.title ||
-      'Conversa'
-    : 'Nova Conversa';
+      'Chat'
+    : 'Novo Chat';
 
   return {
     conversations,

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { UserMemoryCategory } from '../../pages/chat/types';
 import type { SavedMemory } from '../../services/memory/userMemoryService';
+import { Select } from '../ui/Select';
 import { CATEGORY_LABELS } from './categoryLabels';
 import { USER_MEMORY_CATEGORIES } from './savedMemoryFilters';
 
@@ -92,20 +93,17 @@ export function SavedMemoryItem({
           className="w-full rounded-lg border border-teal-100 bg-teal-50/40 px-3 py-2 text-sm text-teal-950 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/30 dark:border-white/10 dark:bg-[#020808] dark:text-teal-50"
         />
         <div className="mt-2 flex flex-wrap items-center gap-2">
-          <select
+          <Select
             value={category}
-            onChange={(event) =>
-              setCategory(event.target.value as UserMemoryCategory)
-            }
-            aria-label="Categoria da memória"
-            className="rounded-lg border border-teal-100 bg-white px-2 py-1.5 text-sm text-teal-900 dark:border-white/10 dark:bg-[#020808] dark:text-teal-100"
-          >
-            {USER_MEMORY_CATEGORIES.map((value) => (
-              <option key={value} value={value}>
-                {CATEGORY_LABELS[value]}
-              </option>
-            ))}
-          </select>
+            options={USER_MEMORY_CATEGORIES.map((value) => ({
+              value,
+              label: CATEGORY_LABELS[value],
+            }))}
+            onChange={setCategory}
+            label="Categoria da memória"
+            size="sm"
+            className="w-40"
+          />
           <span className="text-xs text-teal-800/70 dark:text-teal-400/70">
             {content.trim().length}/240
           </span>

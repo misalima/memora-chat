@@ -54,7 +54,7 @@ export function useDeleteConversation({
     event.stopPropagation();
     const title =
       conversations.find((c) => c.id === conversationId)?.title ||
-      'Nova conversa';
+      'Novo Chat';
     setDeleteError('');
     setDeleteTarget({ id: conversationId, title });
   };
