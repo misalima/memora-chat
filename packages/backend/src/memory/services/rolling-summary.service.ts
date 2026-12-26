@@ -1,7 +1,10 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { envNumber } from 'src/common/config/env-number';
+import { toMessageRole } from 'src/common/types/message-role';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { LlmService } from 'src/llm/llm.service';
+import { formatRoleLine } from 'src/llm/prompts';
 
 /** Fold the previous summary into the next LLM input so older history is not dropped. */
 export function summaryInput(
@@ -21,13 +24,17 @@ export function summaryInput(
 export class RollingSummaryService {
   private readonly logger = new Logger(RollingSummaryService.name);
   private readonly threshold: number;
+  // In-memory lock: at most one summary per conversation in this process.
+  // Multiple backend instances would need a database advisory lock.
+  private readonly inProgress = new Set<string>();
 
   constructor(
     private prisma: PrismaService,
     private llmService: LlmService,
     private configService: ConfigService,
   ) {
-    this.threshold = this.configService.get<number>(
+    this.threshold = envNumber(
+      this.configService,
       'MEMORY_SUMMARY_THRESHOLD',
       20,
     );
@@ -52,6 +59,21 @@ export class RollingSummaryService {
    * If so, generates a new rolling summary and persists it.
    */
   async checkAndSummarize(conversationId: string): Promise<void> {
+    if (this.inProgress.has(conversationId)) {
+      this.logger.debug(
+        `Summary already running for conversation ${conversationId}, skipping`,
+      );
+      return;
+    }
+    this.inProgress.add(conversationId);
+    try {
+      await this.runSummaryCheck(conversationId);
+    } finally {
+      this.inProgress.delete(conversationId);
+    }
+  }
+
+  private async runSummaryCheck(conversationId: string): Promise<void> {
     try {
       const latestSummary = await this.prisma.conversationSummary.findFirst({
         where: { conversationId },
@@ -88,13 +110,20 @@ export class RollingSummaryService {
         select: { role: true, content: true },
       });
 
-      const formattedMessages = messages.map(
-        (m) => `${m.role === 'user' ? 'Usuário' : 'Assistente'}: ${m.content}`,
+      const formattedMessages = messages.map((m) =>
+        formatRoleLine(toMessageRole(m.role), m.content),
       );
 
       const summaryText = await this.llmService.generateSummary(
         summaryInput(latestSummary?.summary, formattedMessages),
       );
+
+      if (!summaryText) {
+        this.logger.warn(
+          `Rolling summary not saved for conversation ${conversationId}: no summary generated`,
+        );
+        return;
+      }
 
       await this.prisma.conversationSummary.create({
         data: {

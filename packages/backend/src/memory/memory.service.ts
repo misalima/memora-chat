@@ -48,7 +48,11 @@ export class MemoryService {
     // Run all 3 retrieval layers in parallel
     const [recentMessages, relevantMessages, summary] = await Promise.all([
       this.shortTermMemory.getRecentMessages(conversationId, excludeMessageId),
-      this.longTermMemory.retrieveRelevantContext(currentQuery, conversationId),
+      this.longTermMemory.retrieveRelevantContext(
+        currentQuery,
+        conversationId,
+        excludeMessageId,
+      ),
       this.rollingSummary.getLatestSummary(conversationId),
     ]);
 

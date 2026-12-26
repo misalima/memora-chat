@@ -27,8 +27,8 @@ export default function Terms() {
               1. Aceitação
             </h2>
             <p className="mt-2">
-              Ao criar uma conta ou usar o Memora, você concorda com estes Termos
-              de Uso. Se não concordar, não utilize o serviço.
+              Ao criar uma conta ou usar o Memora, você concorda com estes
+              Termos de Uso. Se não concordar, não utilize o serviço.
             </p>
           </section>
 
@@ -38,8 +38,8 @@ export default function Terms() {
             </h2>
             <p className="mt-2">
               O Memora é um assistente de conversação com memória contextual. O
-              serviço pode ser alterado, interrompido ou descontinuado a qualquer
-              momento, com ou sem aviso prévio.
+              serviço pode ser alterado, interrompido ou descontinuado a
+              qualquer momento, com ou sem aviso prévio.
             </p>
           </section>
 
@@ -49,8 +49,8 @@ export default function Terms() {
             </h2>
             <p className="mt-2">
               Você é responsável por manter a confidencialidade das suas
-              credenciais e por toda atividade realizada na sua conta. Informe-nos
-              imediatamente em caso de uso não autorizado.
+              credenciais e por toda atividade realizada na sua conta.
+              Informe-nos imediatamente em caso de uso não autorizado.
             </p>
           </section>
 

@@ -1,4 +1,8 @@
-import { INestApplication, ExecutionContext } from '@nestjs/common';
+import {
+  INestApplication,
+  ExecutionContext,
+  ValidationPipe,
+} from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { App } from 'supertest/types';
@@ -41,11 +45,19 @@ describe('Chat (e2e)', () => {
       .compile();
 
     app = moduleFixture.createNestApplication();
+    app.useGlobalPipes(
+      new ValidationPipe({
+        whitelist: true,
+        forbidNonWhitelisted: true,
+        transform: true,
+      }),
+    );
     await app.init();
   });
 
   afterEach(async () => {
     await app.close();
+    jest.clearAllMocks();
   });
 
   it('POST /chat/send returns the assistant reply', () => {
@@ -70,8 +82,29 @@ describe('Chat (e2e)', () => {
     expect(response.text).toContain('event: token');
     expect(response.text).toContain('data: {"t":"olá"}');
     expect(response.text).toContain('event: done');
-    expect(chat.streamMessage).toHaveBeenCalledWith('user-1', {
-      content: 'oi',
-    });
+    expect(chat.streamMessage).toHaveBeenCalledWith(
+      'user-1',
+      { content: 'oi' },
+      expect.any(AbortSignal),
+    );
+  });
+
+  it('rejects empty, whitespace-only, and oversized messages', async () => {
+    await request(app.getHttpServer())
+      .post('/chat/send')
+      .send({ content: '' })
+      .expect(400);
+
+    await request(app.getHttpServer())
+      .post('/chat/send')
+      .send({ content: '   ' })
+      .expect(400);
+
+    await request(app.getHttpServer())
+      .post('/chat/send')
+      .send({ content: 'a'.repeat(4001) })
+      .expect(400);
+
+    expect(chat.sendMessage).not.toHaveBeenCalled();
   });
 });

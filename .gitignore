@@ -33,9 +33,6 @@ npm-debug.log*
 *.sqlite
 *.sqlite-journal
 
-# Chroma
-chroma_data/
-
 # Temporary files
 tmp/
 temp/

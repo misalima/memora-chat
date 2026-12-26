@@ -14,9 +14,6 @@ importers:
 
   packages/backend:
     dependencies:
-      '@memora/shared':
-        specifier: workspace:*
-        version: link:../shared
       '@nestjs/common':
         specifier: ^11.0.1
         version: 11.2.12(class-transformer@0.5.1)(class-validator@0.15.1)(reflect-metadata@0.2.2)(rxjs@7.8.2)
@@ -62,9 +59,6 @@ importers:
       pg:
         specifier: ^8.20.0
         version: 8.23.1
-      pgvector:
-        specifier: ^0.2.1
-        version: 0.2.1
       prisma:
         specifier: ^7.5.0
         version: 7.10.1(@types/node@22.20.7)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@5.9.3)
@@ -153,9 +147,6 @@ importers:
 
   packages/frontend:
     dependencies:
-      '@memora/shared':
-        specifier: workspace:*
-        version: link:../shared
       '@tailwindcss/vite':
         specifier: ^4.2.2
         version: 4.3.5(vite@8.4.0(@types/node@24.19.4)(jiti@2.7.0)(terser@5.51.4))
@@ -211,6 +202,9 @@ importers:
       postcss:
         specifier: ^8.5.8
         version: 8.5.34
+      prettier:
+        specifier: ^3.4.2
+        version: 3.10.1
       tailwindcss:
         specifier: ^4.2.2
         version: 4.3.5
@@ -223,12 +217,6 @@ importers:
       vite:
         specifier: ^8.0.1
         version: 8.4.0(@types/node@24.19.4)(jiti@2.7.0)(terser@5.51.4)
-
-  packages/shared:
-    devDependencies:
-      typescript:
-        specifier: ^5.4.5
-        version: 5.9.3
 
 packages:
 
@@ -3727,10 +3715,6 @@ packages:
 
   pgpass@1.0.5:
     resolution: {integrity: sha512-FdW9r/jQZhSeohs1Z3sI1yxFQNFvMcnmfuj4WBMUTxOrAyLMaTcE1aAMBiTlbMNaXvBCQuVi0R7hd8udDSP7ug==}
-
-  pgvector@0.2.1:
-    resolution: {integrity: sha512-nKaQY9wtuiidwLMdVIce1O3kL0d+FxrigCVzsShnoqzOSaWWWOvuctb/sYwlai5cTwwzRSNa+a/NtN2kVZGNJw==}
-    engines: {node: '>= 18'}
 
   picocolors@1.1.1:
     resolution: {integrity: sha512-xceH2snhtb5M9liqDsmEw56le376mTZkEX/jEb/RxNFyegNul7eNslCXP9FDj/Lcu0X8KEyMceP2ntpaHrDEVA==}
@@ -8671,8 +8655,6 @@ snapshots:
   pgpass@1.0.5:
     dependencies:
       split2: 4.2.0
-
-  pgvector@0.2.1: {}
 
   picocolors@1.1.1: {}
 

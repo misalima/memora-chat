@@ -43,7 +43,7 @@ The three retrievals run in parallel (`Promise.all`). The prompt is built in `Ll
 | LLM | Groq `POST /chat/completions` (default `llama-3.3-70b-versatile`) |
 | Embeddings | Gemini `embedContent` (`gemini-embedding-2`, 1536 dimensions) |
 | Frontend | React 19, Vite 8, React Router 7, Tailwind CSS 4, Axios |
-| Monorepo | pnpm workspace (`backend`, `frontend`, `shared` types) |
+| Monorepo | pnpm workspace (`backend`, `frontend`) |
 
 ## Project structure
 
@@ -51,7 +51,7 @@ The three retrievals run in parallel (`Promise.all`). The prompt is built in `Ll
 packages/
 ├── backend/
 │   ├── docker-compose.yml        # Postgres + pgvector
-│   ├── prisma/                   # schema.prisma + migrations (init, LTM tables)
+│   ├── prisma/                   # schema.prisma + migrations (init, LTM tables, HNSW index)
 │   └── src/
 │       ├── auth/                 # register/login, JWT strategy & guard
 │       ├── chat/                 # /chat endpoints, conversation flow
@@ -65,7 +65,6 @@ packages/
 ├── frontend/src/
 │   ├── pages/                    # auth/Login, auth/Register, chat/ChatPage
 │   └── services/                 # Axios client, auth & chat API calls
-└── shared/src/types/             # shared TypeScript types
 ```
 
 ## API
@@ -76,17 +75,20 @@ packages/
 | POST | `/auth/login` | - | Returns JWT |
 | GET | `/auth/me` | JWT | Current user |
 | POST | `/chat/send` | JWT | `{ content, conversationId? }` → assistant reply |
+| POST | `/chat/send/stream` | JWT | Same payload; SSE events `conversationReady`, `token`, `done`, `titleUpdated`, `error` |
 | GET | `/chat/conversations` | JWT | User's conversations |
 | GET | `/chat/conversations/:id/messages` | JWT | Messages of a conversation |
 | DELETE | `/chat/conversations/:id` | JWT | Delete a conversation |
 
 The frontend calls `/api/*`, and the Vite dev server proxies those requests to `http://localhost:3000` with the `/api` prefix removed.
 
+Each chat message is limited to 4000 characters.
+
 ## Getting started
 
 ### Prerequisites
 
-- Node.js >= 18 and npm
+- Node.js >= 18 and pnpm
 - Docker (for PostgreSQL + pgvector)
 - Optional: a Groq API key and a Google AI Studio key (without them, chat and embeddings stay in mock mode). GitHub Models was retired on July 30, 2026.
 

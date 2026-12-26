@@ -1,8 +1,18 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import {
+  GatewayTimeoutException,
+  Injectable,
+  Logger,
+  NotFoundException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { SendMessageDto } from './dto/send-message.dto';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { LlmService } from 'src/llm/llm.service';
 import { MemoryService } from 'src/memory/memory.service';
+import { StreamAbortedError } from 'src/llm/inference';
+import { LlmError, LLM_ERROR_MESSAGES } from 'src/llm/llm-error';
+import type { MessageRole } from 'src/common/types/message-role';
+import type { ChatStreamEvent } from './chat-stream.types';
 
 @Injectable()
 export class ChatService {
@@ -18,22 +28,40 @@ export class ChatService {
     const { conversationId, context } = await this.beginTurn(userId, dto);
 
     this.logger.log('Calling LLM API with memory context...');
-    const responseText = await this.llmService.generateResponse(
-      dto.content,
-      context,
-    );
+    let responseText: string;
+    try {
+      responseText = await this.llmService.generateResponse(
+        dto.content,
+        context,
+      );
+    } catch (error) {
+      if (error instanceof LlmError) {
+        throw error.code === 'timeout'
+          ? new GatewayTimeoutException(LLM_ERROR_MESSAGES.timeout)
+          : new ServiceUnavailableException(LLM_ERROR_MESSAGES[error.code]);
+      }
+      throw error;
+    }
 
-    return this.finishTurn(userId, conversationId, dto.content, responseText);
+    const reply = await this.finishTurn(userId, conversationId, responseText);
+    void this.maybeSetAiTitle(conversationId, dto.content, responseText).catch(
+      (error) => {
+        const message = error instanceof Error ? error.message : String(error);
+        this.logger.warn(`Title update failed: ${message}`);
+      },
+    );
+    return reply;
   }
 
   /**
    * Same turn as sendMessage, but yields SSE-ready events while the model streams.
-   * Events: conversationReady → token* → done | error
+   * Events: conversationReady → token* → done → titleUpdated | error
    */
   async *streamMessage(
     userId: string,
     dto: SendMessageDto,
-  ): AsyncGenerator<{ event: string; data: Record<string, unknown> }> {
+    signal?: AbortSignal,
+  ): AsyncGenerator<ChatStreamEvent> {
     const { conversationId, userMessage, context } = await this.beginTurn(
       userId,
       dto,
@@ -45,37 +73,73 @@ export class ChatService {
     };
 
     let responseText = '';
+    let partial = false;
     try {
       for await (const token of this.llmService.streamResponse(
         dto.content,
         context,
+        signal,
       )) {
         responseText += token;
         yield { event: 'token', data: { t: token } };
       }
     } catch (error) {
+      if (error instanceof StreamAbortedError) {
+        if (responseText) {
+          await this.finishTurn(userId, conversationId, responseText);
+        }
+        return;
+      }
+
+      const code =
+        error instanceof LlmError
+          ? error.code
+          : error instanceof Error && error.message.includes('TIMEOUT')
+            ? 'timeout'
+            : 'provider_error';
       const message = error instanceof Error ? error.message : String(error);
       this.logger.error(`Stream LLM error: ${message}`);
+
       if (!responseText) {
-        responseText = message.includes('TIMEOUT')
-          ? 'A IA está demorando para responder. Tente novamente em alguns instantes.'
-          : 'Desculpe, estou com problemas técnicos. Tente novamente mais tarde.';
-        yield { event: 'token', data: { t: responseText } };
+        yield {
+          event: 'error',
+          data: { code, message: LLM_ERROR_MESSAGES[code] },
+        };
+        return;
       }
+      partial = true;
     }
 
     if (!responseText) {
-      responseText = 'Desculpe, não consegui gerar uma resposta.';
-      yield { event: 'token', data: { t: responseText } };
+      yield {
+        event: 'error',
+        data: { code: 'empty', message: LLM_ERROR_MESSAGES.empty },
+      };
+      return;
     }
 
     const reply = await this.finishTurn(
       userId,
       conversationId,
-      dto.content,
       responseText,
+      partial,
     );
+
     yield { event: 'done', data: reply };
+
+    try {
+      const title = await this.maybeSetAiTitle(
+        conversationId,
+        dto.content,
+        responseText,
+      );
+      if (title) {
+        yield { event: 'titleUpdated', data: { conversationId, title } };
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.logger.warn(`Title update failed: ${message}`);
+    }
   }
 
   private async beginTurn(userId: string, dto: SendMessageDto) {
@@ -121,7 +185,7 @@ export class ChatService {
       this.logger.error(
         'Conversation not found or does not belong to the user',
       );
-      throw new NotFoundException('Conversation not found');
+      throw new NotFoundException('Conversa não encontrada');
     }
     return conversation.id;
   }
@@ -129,8 +193,8 @@ export class ChatService {
   private async finishTurn(
     userId: string,
     conversationId: string,
-    userContent: string,
     responseText: string,
+    partial = false,
   ) {
     const assistantMessage = await this.prisma.message.create({
       data: {
@@ -142,22 +206,20 @@ export class ChatService {
     });
     this.persistEmbedding(assistantMessage.id, responseText, 'assistant');
 
-    const title = await this.maybeSetAiTitle(
-      conversationId,
-      userContent,
-      responseText,
-    );
-
     return {
       id: assistantMessage.id,
       content: responseText,
       conversationId,
       createdAt: assistantMessage.createdAt,
-      ...(title ? { title } : {}),
+      ...(partial ? { partial: true as const } : {}),
     };
   }
 
-  private persistEmbedding(messageId: string, content: string, role: string) {
+  private persistEmbedding(
+    messageId: string,
+    content: string,
+    role: MessageRole,
+  ) {
     this.memoryService.persistMessage(messageId, content).catch((err) => {
       const message = err instanceof Error ? err.message : String(err);
       this.logger.error(`Failed to persist ${role} embedding: ${message}`);
@@ -183,7 +245,7 @@ export class ChatService {
       where: { id: conversationId },
       data: { title },
     });
-    this.logger.log(`Conversation ${conversationId} titled: ${title}`);
+    this.logger.log(`Conversation ${conversationId} titled`);
     return title;
   }
 
@@ -193,7 +255,7 @@ export class ChatService {
     });
 
     if (!conversation) {
-      throw new NotFoundException('Conversation not found');
+      throw new NotFoundException('Conversa não encontrada');
     }
 
     const messages = await this.prisma.message.findMany({
@@ -234,7 +296,7 @@ export class ChatService {
       select: { id: true },
     });
     if (!conversation) {
-      throw new NotFoundException('Conversation not found');
+      throw new NotFoundException('Conversa não encontrada');
     }
 
     await this.prisma.conversation.delete({ where: { id: conversationId } });

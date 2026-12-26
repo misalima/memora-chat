@@ -1,0 +1,328 @@
+import {
+  useEffect,
+  useRef,
+  useState,
+  type Dispatch,
+  type FormEvent,
+  type MutableRefObject,
+  type SetStateAction,
+} from 'react';
+import {
+  getMessages,
+  sendMessageStream,
+} from '../../services/chat/chatService';
+import type { Conversation, Message } from './types';
+
+interface UseChatStreamArgs {
+  currentConversation: string | null;
+  currentConversationRef: MutableRefObject<string | null>;
+  messagesCache: Record<string, Message[]>;
+  setMessagesCache: Dispatch<SetStateAction<Record<string, Message[]>>>;
+  setCurrentConversation: Dispatch<SetStateAction<string | null>>;
+  setConversations: Dispatch<SetStateAction<Conversation[]>>;
+  seenConversationIdsRef: MutableRefObject<Set<string>>;
+  markConversationFresh: (id: string) => void;
+  loadConversations: () => Promise<void>;
+  setErrorMessage: (message: string | null) => void;
+  setLoading: (loading: boolean) => void;
+}
+
+export function useChatStream({
+  currentConversation,
+  currentConversationRef,
+  messagesCache,
+  setMessagesCache,
+  setCurrentConversation,
+  setConversations,
+  seenConversationIdsRef,
+  markConversationFresh,
+  loadConversations,
+  setErrorMessage,
+  setLoading,
+}: UseChatStreamArgs) {
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [inputMessage, setInputMessage] = useState('');
+  const [sending, setSending] = useState(false);
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const sendingRef = useRef(false);
+  const streamingConversationIdRef = useRef<string | null>(null);
+
+  const resizeInput = () => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
+  };
+
+  const loadMessages = async (conversationId: string) => {
+    setLoading(true);
+    try {
+      const data = await getMessages(conversationId);
+      if (
+        sendingRef.current &&
+        conversationId === streamingConversationIdRef.current
+      ) {
+        return;
+      }
+      setMessagesCache((prev) => ({
+        ...prev,
+        [conversationId]: data.messages,
+      }));
+      if (currentConversationRef.current === conversationId) {
+        setMessages(data.messages);
+      }
+    } catch (error) {
+      console.error('Error loading messages:', error);
+      setErrorMessage('Não foi possível carregar as mensagens desta conversa.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!currentConversation) return;
+    if (
+      sendingRef.current &&
+      currentConversation === streamingConversationIdRef.current
+    ) {
+      return;
+    }
+    if (messagesCache[currentConversation]) return;
+    const conversationId = currentConversation;
+    const id = window.setTimeout(() => {
+      void loadMessages(conversationId);
+    }, 0);
+    return () => window.clearTimeout(id);
+    // loadMessages closes over the latest refs and setters.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentConversation, messagesCache]);
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages]);
+
+  const updateStreamingMessages = (
+    conversationId: string | null,
+    updater: (prev: Message[]) => Message[],
+  ) => {
+    if (conversationId) {
+      setMessagesCache((prev) => ({
+        ...prev,
+        [conversationId]: updater(prev[conversationId] ?? []),
+      }));
+    }
+    if (currentConversationRef.current === conversationId) {
+      setMessages(updater);
+    }
+  };
+
+  const handleSendMessage = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!inputMessage.trim() || sending) return;
+
+    sendingRef.current = true;
+    setSending(true);
+    setErrorMessage(null);
+    const messageContent = inputMessage;
+    setInputMessage('');
+    requestAnimationFrame(() => {
+      if (inputRef.current) {
+        inputRef.current.style.height = 'auto';
+      }
+    });
+
+    const userMessage: Message = {
+      id: `temp-user-${Date.now()}`,
+      role: 'user',
+      content: messageContent,
+      createdAt: new Date().toISOString(),
+    };
+    const assistantId = `temp-assistant-${Date.now()}`;
+    const assistantMessage: Message = {
+      id: assistantId,
+      role: 'assistant',
+      content: '',
+      createdAt: new Date().toISOString(),
+    };
+
+    const baseMessages = messages;
+    const originConversationId = currentConversation;
+    streamingConversationIdRef.current = currentConversation;
+
+    setMessages((prev) => [...prev, userMessage, assistantMessage]);
+
+    let conversationId = currentConversation;
+    let assistantContent = '';
+    let finalAssistant: Message | null = null;
+
+    try {
+      await sendMessageStream(
+        {
+          content: messageContent,
+          conversationId: currentConversation || undefined,
+        },
+        {
+          onConversationReady: (ready) => {
+            conversationId = ready.conversationId;
+            streamingConversationIdRef.current = ready.conversationId;
+            setMessagesCache((prev) => ({
+              ...prev,
+              [ready.conversationId]: [
+                ...(prev[ready.conversationId] ?? baseMessages),
+                userMessage,
+                { ...assistantMessage, content: assistantContent },
+              ],
+            }));
+            if (
+              !originConversationId &&
+              currentConversationRef.current === null
+            ) {
+              setCurrentConversation(ready.conversationId);
+            }
+          },
+          onToken: (token) => {
+            assistantContent += token;
+            const id = streamingConversationIdRef.current;
+            setMessagesCache((prev) => {
+              if (!id) return prev;
+              return {
+                ...prev,
+                [id]: (prev[id] ?? []).map((msg) =>
+                  msg.id === assistantId
+                    ? { ...msg, content: assistantContent }
+                    : msg,
+                ),
+              };
+            });
+            if (currentConversationRef.current === id) {
+              setMessages((prev) =>
+                prev.map((msg) =>
+                  msg.id === assistantId
+                    ? { ...msg, content: assistantContent }
+                    : msg,
+                ),
+              );
+            }
+          },
+          onDone: (done) => {
+            conversationId = done.conversationId;
+            finalAssistant = {
+              id: done.id,
+              role: 'assistant',
+              content: done.content,
+              createdAt: done.createdAt,
+            };
+            assistantContent = done.content;
+            sendingRef.current = false;
+            setSending(false);
+            if (currentConversationRef.current === done.conversationId) {
+              setMessages((prev) =>
+                prev.map((msg) =>
+                  msg.id === assistantId ? finalAssistant! : msg,
+                ),
+              );
+            }
+            setMessagesCache((prev) => ({
+              ...prev,
+              [done.conversationId]: [
+                ...(prev[done.conversationId] || []).filter(
+                  (msg) =>
+                    msg.id !== userMessage.id &&
+                    msg.id !== assistantId &&
+                    msg.id !== done.id,
+                ),
+                userMessage,
+                finalAssistant!,
+              ],
+            }));
+            if (
+              !originConversationId &&
+              currentConversationRef.current === null
+            ) {
+              setCurrentConversation(done.conversationId);
+            }
+            setConversations((prev) => {
+              const exists = prev.some((c) => c.id === done.conversationId);
+              if (exists) {
+                return prev.map((c) =>
+                  c.id === done.conversationId
+                    ? {
+                        ...c,
+                        lastMessage: done.content,
+                      }
+                    : c,
+                );
+              }
+              return [
+                {
+                  id: done.conversationId,
+                  title: 'Nova conversa',
+                  lastMessage: done.content,
+                },
+                ...prev,
+              ];
+            });
+          },
+          onTitleUpdated: ({ conversationId: titledId, title }) => {
+            setConversations((prev) =>
+              prev.map((c) => (c.id === titledId ? { ...c, title } : c)),
+            );
+            if (!seenConversationIdsRef.current.has(titledId)) {
+              markConversationFresh(titledId);
+            }
+          },
+          onError: (message) => {
+            console.error('Stream error:', message);
+            setErrorMessage(message);
+            updateStreamingMessages(
+              streamingConversationIdRef.current,
+              (prev) => prev.filter((msg) => msg.id !== assistantId),
+            );
+          },
+        },
+      );
+
+      if (conversationId) {
+        await loadConversations();
+      }
+    } catch (error) {
+      console.error('Error sending message:', error);
+      setInputMessage(messageContent);
+      setErrorMessage(
+        'Não foi possível enviar a mensagem. Verifique sua conexão e tente novamente.',
+      );
+      updateStreamingMessages(streamingConversationIdRef.current, (prev) =>
+        prev.filter(
+          (msg) => msg.id !== userMessage.id && msg.id !== assistantId,
+        ),
+      );
+      if (!streamingConversationIdRef.current) {
+        setMessages((prev) =>
+          prev.filter(
+            (msg) => msg.id !== userMessage.id && msg.id !== assistantId,
+          ),
+        );
+      }
+    } finally {
+      sendingRef.current = false;
+      setSending(false);
+      streamingConversationIdRef.current = null;
+    }
+  };
+
+  return {
+    messages,
+    setMessages,
+    inputMessage,
+    setInputMessage,
+    sending,
+    sendingRef,
+    streamingConversationIdRef,
+    loadMessages,
+    handleSendMessage,
+    inputRef,
+    resizeInput,
+    messagesEndRef,
+  };
+}

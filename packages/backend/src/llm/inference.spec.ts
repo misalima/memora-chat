@@ -1,10 +1,16 @@
 import { ConfigService } from '@nestjs/config';
-import { deltaFromSseData, inferenceConfig, inferencePost } from './inference';
+import {
+  deltaFromSseData,
+  inferenceConfig,
+  inferencePost,
+  inferenceStream,
+  StreamAbortedError,
+} from './inference';
 
 describe('inference', () => {
   afterEach(() => jest.restoreAllMocks());
 
-  it('stays in mock mode when the key is missing or the old GitHub placeholder', () => {
+  it('stays in mock mode only when the key is missing', () => {
     const missing = { get: () => undefined } as unknown as ConfigService;
     expect(inferenceConfig(missing).enabled).toBe(false);
 
@@ -12,7 +18,7 @@ describe('inference', () => {
       get: (key: string) =>
         key === 'LLM_API_KEY' ? 'seu_token_do_github' : undefined,
     } as unknown as ConfigService;
-    expect(inferenceConfig(placeholder).enabled).toBe(false);
+    expect(inferenceConfig(placeholder).enabled).toBe(true);
   });
 
   it('posts to the configured base URL and returns the JSON body', async () => {
@@ -63,5 +69,22 @@ describe('inference', () => {
         1000,
       ),
     ).rejects.toThrow('TIMEOUT');
+  });
+
+  it('does not map an external abort to TIMEOUT', async () => {
+    const abort = new AbortController();
+    abort.abort();
+    const aborted = new Error('The operation was aborted');
+    aborted.name = 'AbortError';
+    global.fetch = jest.fn().mockRejectedValue(aborted);
+
+    const stream = inferenceStream(
+      { baseUrl: 'https://example.test/v1', apiKey: 'k', enabled: true },
+      { model: 'x' },
+      5_000,
+      abort.signal,
+    );
+
+    await expect(stream.next()).rejects.toBeInstanceOf(StreamAbortedError);
   });
 });

@@ -1,5 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { envNumber } from 'src/common/config/env-number';
+import { toMessageRole } from 'src/common/types/message-role';
 import { EmbeddingService } from './embedding.service';
 import { VectorStoreService } from './vector-store.service';
 import { RelevantMessage } from '../interfaces';
@@ -13,45 +15,51 @@ export class LongTermMemoryService {
   private readonly logger = new Logger(LongTermMemoryService.name);
   private readonly topK: number;
   private readonly similarityThreshold: number;
+  private readonly shortTermLimit: number;
 
   constructor(
     private embeddingService: EmbeddingService,
     private vectorStoreService: VectorStoreService,
     private configService: ConfigService,
   ) {
-    this.topK = Number(this.configService.get('MEMORY_LONG_TERM_TOP_K', 5));
-    this.similarityThreshold = Number(
-      this.configService.get('MEMORY_SIMILARITY_THRESHOLD', 0.5),
+    this.topK = envNumber(this.configService, 'MEMORY_LONG_TERM_TOP_K', 5);
+    this.similarityThreshold = envNumber(
+      this.configService,
+      'MEMORY_SIMILARITY_THRESHOLD',
+      0.5,
+    );
+    this.shortTermLimit = envNumber(
+      this.configService,
+      'MEMORY_SHORT_TERM_LIMIT',
+      10,
     );
   }
 
   async retrieveRelevantContext(
     query: string,
     conversationId: string,
+    excludeMessageId?: string,
   ): Promise<RelevantMessage[]> {
     try {
-      // 1. Generate embedding for the current query
       const queryEmbedding =
         await this.embeddingService.generateEmbedding(query);
 
       this.logger.log(
-        `[LongTermMemory] Generated embedding for query: ${query}`,
+        `Long-term memory: query embedded (conversation ${conversationId})`,
       );
-      // 2. Search for similar messages in pgvector
+
       const results = await this.vectorStoreService.searchSimilar(
         queryEmbedding,
         conversationId,
         this.topK,
+        { excludeMessageId, shortTermLimit: this.shortTermLimit },
       );
 
-      this.logger.debug(`Vector search results: ${JSON.stringify(results)}`);
-
-      // 3. Filter by similarity threshold
       const relevant = results
         .filter((r) => Number(r.similarity) >= this.similarityThreshold)
         .map((r) => ({
           content: r.content,
-          role: r.role,
+          role: toMessageRole(r.role),
           similarity: Number(r.similarity),
           createdAt: r.createdAt,
         }));
@@ -59,8 +67,6 @@ export class LongTermMemoryService {
       this.logger.debug(
         `RAG retrieved ${relevant.length}/${results.length} messages above threshold ${this.similarityThreshold}`,
       );
-
-      this.logger.debug(`Relevant messages: ${JSON.stringify(relevant)}`);
 
       return relevant;
     } catch (error) {

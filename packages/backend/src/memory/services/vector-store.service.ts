@@ -39,15 +39,19 @@ export class VectorStoreService {
   }
 
   /**
-   * Performs cosine similarity search against all embeddings in a conversation.
-   * Returns the top-K most similar messages.
+   * Performs cosine similarity search against embeddings in a conversation.
+   * Excludes the current message and the short-term window so RAG does not
+   * duplicate context already sent to the LLM.
+   * `recent.id` is a primary key and never null, so NOT IN is safe here.
    */
   async searchSimilar(
     queryEmbedding: number[],
     conversationId: string,
     topK: number,
+    options: { excludeMessageId?: string; shortTermLimit: number },
   ): Promise<VectorSearchResult[]> {
     const vectorString = `[${queryEmbedding.join(',')}]`;
+    const excludeMessageId = options.excludeMessageId ?? null;
 
     try {
       const results = await this.prisma.$queryRawUnsafe<VectorSearchResult[]>(
@@ -61,11 +65,22 @@ export class VectorStoreService {
          FROM "MessageEmbedding" me
          JOIN "Message" m ON m.id = me."messageId"
          WHERE m."conversationId" = $2
+           AND ($4::text IS NULL OR m.id <> $4)
+           AND m.id NOT IN (
+             SELECT recent.id
+             FROM "Message" recent
+             WHERE recent."conversationId" = $2
+               AND ($4::text IS NULL OR recent.id <> $4)
+             ORDER BY recent."createdAt" DESC, recent.id DESC
+             LIMIT $5
+           )
          ORDER BY me.embedding <=> $1::vector
          LIMIT $3`,
         vectorString,
         conversationId,
         topK,
+        excludeMessageId,
+        options.shortTermLimit,
       );
 
       this.logger.debug(

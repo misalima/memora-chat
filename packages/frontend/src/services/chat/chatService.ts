@@ -1,4 +1,5 @@
 import api from '../api';
+import { handleUnauthorized } from '../auth/session';
 
 export interface SendMessageData {
   content: string;
@@ -16,8 +17,9 @@ export interface StreamHandlers {
     content: string;
     conversationId: string;
     createdAt: string;
-    title?: string;
+    partial?: true;
   }) => void;
+  onTitleUpdated?: (data: { conversationId: string; title: string }) => void;
   onError?: (message: string) => void;
 }
 
@@ -36,6 +38,11 @@ export const sendMessageStream = async (
     body: JSON.stringify(data),
   });
 
+  if (response.status === 401) {
+    handleUnauthorized();
+    throw new Error('Sessão expirada');
+  }
+
   if (!response.ok || !response.body) {
     throw new Error(`Stream failed (${response.status})`);
   }
@@ -53,6 +60,7 @@ export const sendMessageStream = async (
         handlers.onConversationReady?.(payload);
       else if (eventName === 'token') handlers.onToken?.(payload.t ?? '');
       else if (eventName === 'done') handlers.onDone?.(payload);
+      else if (eventName === 'titleUpdated') handlers.onTitleUpdated?.(payload);
       else if (eventName === 'error') {
         handlers.onError?.(payload.message ?? 'Erro no stream');
       }
@@ -99,6 +107,8 @@ export const getMessages = async (conversationId: string) => {
 };
 
 export const deleteConversation = async (conversationId: string) => {
-  const response = await api.delete(`/api/chat/conversations/${conversationId}`);
+  const response = await api.delete(
+    `/api/chat/conversations/${conversationId}`,
+  );
   return response.data;
 };

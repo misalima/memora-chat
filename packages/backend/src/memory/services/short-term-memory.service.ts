@@ -1,5 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { envNumber } from 'src/common/config/env-number';
+import { toMessageRole } from 'src/common/types/message-role';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { RecentMessage } from '../interfaces';
 
@@ -16,7 +18,7 @@ export class ShortTermMemoryService {
     private prisma: PrismaService,
     private configService: ConfigService,
   ) {
-    this.limit = this.configService.get<number>('MEMORY_SHORT_TERM_LIMIT', 10);
+    this.limit = envNumber(this.configService, 'MEMORY_SHORT_TERM_LIMIT', 10);
     this.logger.log(`Short-term memory window: ${this.limit} messages`);
   }
 
@@ -29,8 +31,9 @@ export class ShortTermMemoryService {
         conversationId,
         ...(excludeMessageId ? { id: { not: excludeMessageId } } : {}),
       },
-      orderBy: { createdAt: 'desc' },
-      take: Number(this.limit),
+      // Tie-break on id so this window matches the RAG exclusion subquery.
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: this.limit,
       select: {
         role: true,
         content: true,
@@ -38,6 +41,9 @@ export class ShortTermMemoryService {
     });
 
     // Reverse to chronological order (was fetched newest-first for the LIMIT)
-    return messages.reverse();
+    return messages.reverse().map((message) => ({
+      role: toMessageRole(message.role),
+      content: message.content,
+    }));
   }
 }

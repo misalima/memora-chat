@@ -1,5 +1,4 @@
 export type { IEmbeddingProvider } from './embedding-provider.interface';
-export { EMBEDDING_PROVIDER } from './embedding-provider.interface';
 export type {
   MemoryContext,
   RelevantMessage,
