@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: postgresql://memora_user:memora123@localhost:5432/memora_db?schema=public
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Generate Prisma client
+        run: pnpm --filter @memora/backend exec prisma generate
+
+      - name: Lint backend
+        run: pnpm --filter @memora/backend exec eslint "{src,test}/**/*.ts"
+
+      - name: Typecheck backend
+        run: pnpm --filter @memora/backend exec tsc --noEmit -p tsconfig.build.json
+
+      - name: Unit tests backend
+        run: pnpm --filter @memora/backend test
+
+      - name: E2E tests backend
+        run: pnpm --filter @memora/backend test:e2e
+
+      - name: Lint frontend
+        run: pnpm --filter @memora/frontend lint
+
+      - name: Build frontend (includes tsc -b)
+        run: pnpm --filter @memora/frontend build

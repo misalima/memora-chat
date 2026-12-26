@@ -10,7 +10,6 @@
     "build": "pnpm -r run build",
     "build:backend": "pnpm --filter @memora/backend build",
     "build:frontend": "pnpm --filter @memora/frontend build",
-    "build:shared": "pnpm --filter @memora/shared build",
     "clean": "rm -rf packages/*/node_modules packages/*/dist packages/*/build"
   },
   "devDependencies": {
@@ -18,7 +17,5 @@
   },
   "engines": {
     "node": ">=18.0.0"
-  },
-  "dependencies": {
   }
 }

@@ -9,7 +9,7 @@ function setup() {
   };
   const vectorStore = { searchSimilar: jest.fn() };
   const config = {
-    get: (_key: string, fallback?: number) => fallback,
+    get: () => undefined,
   };
   const service = new LongTermMemoryService(
     embedding as unknown as EmbeddingService,
@@ -43,6 +43,7 @@ describe('LongTermMemoryService', () => {
       [0.1, 0.2],
       'conv-1',
       5,
+      expect.objectContaining({ shortTermLimit: 10 }),
     );
     expect(relevant).toEqual([
       {
@@ -52,6 +53,23 @@ describe('LongTermMemoryService', () => {
         createdAt: new Date('2026-01-01T00:00:00.000Z'),
       },
     ]);
+  });
+
+  it('forwards excludeMessageId to the vector search', async () => {
+    const { service, vectorStore } = setup();
+    vectorStore.searchSimilar.mockResolvedValue([]);
+
+    await service.retrieveRelevantContext('felinos', 'conv-1', 'msg-current');
+
+    expect(vectorStore.searchSimilar).toHaveBeenCalledWith(
+      [0.1, 0.2],
+      'conv-1',
+      5,
+      expect.objectContaining({
+        excludeMessageId: 'msg-current',
+        shortTermLimit: 10,
+      }),
+    );
   });
 
   it('returns no excerpts when the query embedding fails', async () => {

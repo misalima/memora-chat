@@ -1,3 +1,5 @@
+import type { MessageRole } from 'src/common/types/message-role';
+
 /**
  * Represents the fully assembled context that will be sent to the LLM.
  * The MemoryService builds this from the 3 memory layers.
@@ -15,12 +17,12 @@ export interface MemoryContext {
 
 export interface RelevantMessage {
   content: string;
-  role: string;
+  role: MessageRole;
   similarity: number;
   createdAt: Date;
 }
 
 export interface RecentMessage {
-  role: string;
+  role: MessageRole;
   content: string;
 }

@@ -38,9 +38,18 @@ export default function Privacy() {
             </h2>
             <p className="mt-2">Podemos coletar:</p>
             <ul className="mt-2 list-disc space-y-1 pl-5">
-              <li>Dados de conta: nome, e-mail e senha (armazenada de forma segura).</li>
-              <li>Conteúdo das conversas e metadados necessários ao funcionamento do chat.</li>
-              <li>Dados técnicos básicos de uso (por exemplo, horário de acesso e erros).</li>
+              <li>
+                Dados de conta: nome, e-mail e senha (armazenada de forma
+                segura).
+              </li>
+              <li>
+                Conteúdo das conversas e metadados necessários ao funcionamento
+                do chat.
+              </li>
+              <li>
+                Dados técnicos básicos de uso (por exemplo, horário de acesso e
+                erros).
+              </li>
             </ul>
           </section>
 
@@ -51,7 +60,9 @@ export default function Privacy() {
             <p className="mt-2">Utilizamos as informações para:</p>
             <ul className="mt-2 list-disc space-y-1 pl-5">
               <li>Autenticar sua conta e prestar o serviço de conversação.</li>
-              <li>Manter contexto e memória das conversas, conforme o produto.</li>
+              <li>
+                Manter contexto e memória das conversas, conforme o produto.
+              </li>
               <li>Melhorar estabilidade, segurança e experiência de uso.</li>
               <li>Cumprir obrigações legais quando aplicável.</li>
             </ul>

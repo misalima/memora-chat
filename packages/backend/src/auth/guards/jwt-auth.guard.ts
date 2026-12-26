@@ -19,7 +19,7 @@ export class JwtAuthGuard extends AuthGuard('jwt') {
     if (err || user == null) {
       throw err instanceof Error
         ? err
-        : new UnauthorizedException('Invalid credentials');
+        : new UnauthorizedException('Credenciais inválidas');
     }
     return user;
   }

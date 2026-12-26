@@ -1,10 +1,9 @@
-import { ValidationPipe } from '@nestjs/common';
+import { Logger, ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import { TimeoutInterceptor } from './common/interceptors/timeout.interceptor';
 
 async function bootstrap() {
-  console.log('Starting Memora backend..');
   const app = await NestFactory.create(AppModule);
 
   app.useGlobalPipes(
@@ -24,6 +23,8 @@ async function bootstrap() {
       .filter(Boolean),
   });
 
-  await app.listen(process.env.PORT ?? 3000);
+  const port = process.env.PORT ?? 3000;
+  await app.listen(port);
+  new Logger('Bootstrap').log(`Memora backend listening on port ${port}`);
 }
 void bootstrap();

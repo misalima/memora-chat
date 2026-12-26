@@ -1,4 +1,5 @@
 import api from '../api';
+import { clearSession } from './session';
 
 export interface RegisterData {
   email: string;
@@ -27,8 +28,7 @@ export const login = async (data: LoginData) => {
 };
 
 export const logout = () => {
-  localStorage.removeItem('token');
-  localStorage.removeItem('user');
+  clearSession();
   window.location.href = '/login';
 };
 

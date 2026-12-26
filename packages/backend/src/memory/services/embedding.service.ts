@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { envNumber } from 'src/common/config/env-number';
 import { IEmbeddingProvider } from '../interfaces';
 
 type GeminiEmbedBody = { embedding?: { values?: unknown } };
@@ -36,8 +37,10 @@ export class EmbeddingService implements IEmbeddingProvider {
       'EMBEDDING_MODEL',
       'gemini-embedding-2',
     );
-    this.dimensions = Number(
-      this.configService.get<string>('EMBEDDING_DIMENSIONS') ?? 1536,
+    this.dimensions = envNumber(
+      this.configService,
+      'EMBEDDING_DIMENSIONS',
+      1536,
     );
 
     if (this.apiKey) {

@@ -8,16 +8,24 @@ import {
   UseGuards,
   Request,
   Res,
+  Logger,
 } from '@nestjs/common';
 import type { Response } from 'express';
 import { ChatService } from './chat.service';
 import { SendMessageDto } from './dto/send-message.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import type { AuthenticatedRequest } from '../auth/guards/jwt-auth.guard';
+import {
+  describeError,
+  toPublicStreamError,
+  type ChatStreamEvent,
+} from './chat-stream.types';
 
 @Controller('chat')
 @UseGuards(JwtAuthGuard)
 export class ChatController {
+  private readonly logger = new Logger(ChatController.name);
+
   constructor(private readonly chatService: ChatService) {}
 
   @Post('send')
@@ -39,22 +47,34 @@ export class ChatController {
     res.setHeader('Connection', 'keep-alive');
     res.flushHeaders();
 
-    const write = (event: string, data: Record<string, unknown>) => {
+    const write = (event: ChatStreamEvent['event'], data: unknown) => {
       res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
     };
+
+    const abortController = new AbortController();
+    let clientClosed = false;
+    res.on('close', () => {
+      if (!res.writableEnded) {
+        clientClosed = true;
+        abortController.abort();
+      }
+    });
 
     try {
       for await (const chunk of this.chatService.streamMessage(
         req.user.userId,
         dto,
+        abortController.signal,
       )) {
+        if (clientClosed) break;
         write(chunk.event, chunk.data);
       }
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      write('error', { message });
+      const publicError = toPublicStreamError(error);
+      this.logger.error(`Stream failed: ${describeError(error)}`);
+      if (!clientClosed) write('error', publicError);
     } finally {
-      res.end();
+      if (!res.writableEnded) res.end();
     }
   }
 

@@ -44,7 +44,13 @@ const Register: React.FC = () => {
       </div>
       <div className="w-full max-w-md space-y-8 rounded-2xl border border-teal-100 bg-white p-8 dark:border-white/10 dark:bg-[#0a1414]">
         <div className="flex flex-col items-center gap-3">
-          <img src="/favicon.svg" alt="" width={48} height={48} className="h-12 w-12" />
+          <img
+            src="/favicon.svg"
+            alt=""
+            width={48}
+            height={48}
+            className="h-12 w-12"
+          />
           <h2 className="font-display text-center text-3xl font-semibold tracking-tight text-teal-900 dark:text-teal-100">
             Memora
           </h2>
@@ -62,7 +68,9 @@ const Register: React.FC = () => {
               <input
                 type="text"
                 value={form.firstName}
-                onChange={(e) => setForm({ ...form, firstName: e.target.value })}
+                onChange={(e) =>
+                  setForm({ ...form, firstName: e.target.value })
+                }
                 className={fieldClass}
                 required
               />
@@ -110,7 +118,9 @@ const Register: React.FC = () => {
           </div>
 
           {error && (
-            <div className="text-center text-sm text-red-600 dark:text-rose-400">{error}</div>
+            <div className="text-center text-sm text-red-600 dark:text-rose-400">
+              {error}
+            </div>
           )}
 
           <button

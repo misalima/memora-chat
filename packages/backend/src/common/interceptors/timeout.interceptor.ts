@@ -12,7 +12,7 @@ import { catchError, timeout } from 'rxjs/operators';
 export class TimeoutInterceptor implements NestInterceptor {
   constructor(private readonly timeoutMs: number = 60000) {}
 
-  intercept(context: ExecutionContext, next: CallHandler): Observable<any> {
+  intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
     const req = context.switchToHttp().getRequest<{ url?: string }>();
     // SSE streams can outlive the normal request timeout
     if (req.url?.includes('/send/stream')) {
@@ -26,7 +26,7 @@ export class TimeoutInterceptor implements NestInterceptor {
           return throwError(
             () =>
               new RequestTimeoutException(
-                'The request took too long to respond',
+                'A requisição demorou muito para responder',
               ),
           );
         }
