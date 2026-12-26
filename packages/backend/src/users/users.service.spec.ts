@@ -62,7 +62,15 @@ describe('UsersService', () => {
         memoryEnabled: false,
         customInstructions: null,
       },
-      select: expect.any(Object),
+      select: {
+        id: true,
+        email: true,
+        firstName: true,
+        lastName: true,
+        memoryEnabled: true,
+        customInstructions: true,
+        createdAt: true,
+      },
     });
   });
 
@@ -89,12 +97,13 @@ describe('UsersService', () => {
         newPassword: 'nova123',
       }),
     ).resolves.toEqual({ ok: true });
-    expect(prisma.user.update).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: { id: 'user-1' },
-        data: { password: expect.any(String) },
-      }),
-    );
+    expect(prisma.user.update).toHaveBeenCalledTimes(1);
+    const [updateArg] = prisma.user.update.mock.calls[0] as [
+      { where: { id: string }; data: { password: string } },
+    ];
+    expect(updateArg.where).toEqual({ id: 'user-1' });
+    expect(updateArg.data.password).not.toBe('nova123');
+    expect(await bcrypt.compare('nova123', updateArg.data.password)).toBe(true);
   });
 
   it('rejects a wrong current password with a friendly message', async () => {
