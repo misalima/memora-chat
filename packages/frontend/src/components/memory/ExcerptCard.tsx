@@ -1,5 +1,4 @@
 import type { MemoryExcerpt } from '../../pages/chat/types';
-import { SimilarityBar } from './SimilarityBar';
 
 interface ExcerptCardProps {
   excerpt: MemoryExcerpt;
@@ -46,9 +45,6 @@ export function ExcerptCard({ excerpt }: ExcerptCardProps) {
       <p className="line-clamp-4 text-sm text-teal-950 dark:text-teal-50">
         {excerpt.snippet}
       </p>
-      <div className="mt-3">
-        <SimilarityBar value={excerpt.similarity} />
-      </div>
     </article>
   );
 }

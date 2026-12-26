@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { envNumber } from 'src/common/config/env-number';
 import { MemoryContext } from 'src/memory/interfaces';
 import {
   InferenceConfig,
@@ -10,14 +11,19 @@ import {
 } from './inference';
 import { LlmError, LLM_ERROR_MESSAGES } from './llm-error';
 import {
+  buildMemoryExtractionUserPrompt,
   buildMessages,
   buildSummaryUserPrompt,
   buildTitleUserPrompt,
+  MEMORY_EXTRACTION_SYSTEM_PROMPT,
   SUMMARY_SYSTEM_PROMPT,
   TITLE_SYSTEM_PROMPT,
 } from './prompts';
 
 type ChatCompletion = { choices?: { message?: { content?: string } }[] };
+
+const DEFAULT_CHAT_MAX_TOKENS = 4096;
+const CHAT_TIMEOUT_MS = 60_000;
 
 /** Strip quotes/newlines and keep titles short for the sidebar. */
 export function cleanTitle(raw: string, fallback: string): string {
@@ -29,23 +35,43 @@ export function cleanTitle(raw: string, fallback: string): string {
   return title.length > 60 ? `${title.slice(0, 57).trimEnd()}...` : title;
 }
 
+/** Positive integer from env, or fallback when missing/invalid. */
+export function envPositiveInt(
+  config: ConfigService,
+  key: string,
+  fallback: number,
+): number {
+  const value = envNumber(config, key, fallback);
+  return Number.isInteger(value) && value > 0 ? value : fallback;
+}
+
 @Injectable()
 export class LlmService {
   private readonly logger = new Logger(LlmService.name);
   private readonly inference: InferenceConfig;
   private model: string;
+  private readonly maxTokens: number;
 
   constructor(private configService: ConfigService) {
     this.inference = inferenceConfig(this.configService);
     this.model = this.configService.get('LLM_MODEL', 'llama-3.3-70b-versatile');
+    this.maxTokens = envPositiveInt(
+      this.configService,
+      'LLM_MAX_TOKENS',
+      DEFAULT_CHAT_MAX_TOKENS,
+    );
 
     if (this.inference.enabled) {
       this.logger.log(
-        `LLM client initialized (${this.inference.baseUrl}) model: ${this.model}`,
+        `LLM client initialized (${this.inference.baseUrl}) model: ${this.model}, max_tokens: ${this.maxTokens}`,
       );
     } else {
       this.logger.warn('LLM_API_KEY not configured, using mock mode');
     }
+  }
+
+  get isMock(): boolean {
+    return !this.inference.enabled;
   }
 
   /**
@@ -73,10 +99,10 @@ export class LlmService {
           messages,
           temperature: 0.7,
           top_p: 1.0,
-          max_tokens: 500,
+          max_tokens: this.maxTokens,
           model: this.model,
         },
-        45_000,
+        CHAT_TIMEOUT_MS,
       );
 
       const text = response.choices?.[0]?.message?.content?.trim();
@@ -126,10 +152,10 @@ export class LlmService {
           messages,
           temperature: 0.7,
           top_p: 1.0,
-          max_tokens: 500,
+          max_tokens: this.maxTokens,
           model: this.model,
         },
-        45_000,
+        CHAT_TIMEOUT_MS,
         signal,
       );
     } catch (error) {
@@ -230,6 +256,50 @@ export class LlmService {
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       this.logger.error(`Summary generation failed: ${message}`);
+      return null;
+    }
+  }
+
+  /**
+   * Returns the raw model output for durable-fact extraction, or null in mock
+   * mode or on failure. Never throws.
+   */
+  async extractMemoryOperations(
+    existing: Array<{ id: string; category: string; content: string }>,
+    userMessage: string,
+  ): Promise<string | null> {
+    if (!this.inference.enabled) {
+      this.logger.debug('Memory extraction skipped: LLM mock mode');
+      return null;
+    }
+
+    try {
+      const response = await inferencePost<ChatCompletion>(
+        this.inference,
+        '/chat/completions',
+        {
+          messages: [
+            {
+              role: 'system',
+              content: MEMORY_EXTRACTION_SYSTEM_PROMPT,
+            },
+            {
+              role: 'user',
+              content: buildMemoryExtractionUserPrompt(existing, userMessage),
+            },
+          ],
+          temperature: 0,
+          max_tokens: 400,
+          model: this.model,
+          response_format: { type: 'json_object' },
+        },
+        20_000,
+      );
+
+      return response.choices?.[0]?.message?.content?.trim() ?? null;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.logger.warn(`Memory extraction LLM call failed: ${message}`);
       return null;
     }
   }

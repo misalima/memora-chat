@@ -13,6 +13,7 @@ import {
 import { PrismaService } from 'src/prisma/prisma.service';
 import { LlmService } from 'src/llm/llm.service';
 import { MemoryService } from 'src/memory/memory.service';
+import { UserMemoryExtractionService } from 'src/memory/user-memory/user-memory-extraction.service';
 import { StreamAbortedError } from 'src/llm/inference';
 import { LlmError, LLM_ERROR_MESSAGES } from 'src/llm/llm-error';
 import type { MessageRole } from 'src/common/types/message-role';
@@ -28,6 +29,7 @@ export class ChatService {
     private prisma: PrismaService,
     private llmService: LlmService,
     private memoryService: MemoryService,
+    private userMemoryExtraction: UserMemoryExtractionService,
   ) {}
 
   async sendMessage(userId: string, dto: SendMessageDto) {
@@ -50,6 +52,11 @@ export class ChatService {
     }
 
     const reply = await this.finishTurn(userId, conversationId, responseText);
+    this.userMemoryExtraction.schedule({
+      userId,
+      conversationId,
+      userMessage: dto.content,
+    });
     void this.maybeSetAiTitle(conversationId, dto.content, responseText).catch(
       (error) => {
         const message = error instanceof Error ? error.message : String(error);
@@ -140,6 +147,14 @@ export class ChatService {
 
       yield { event: 'done', data: reply };
 
+      if (!partial) {
+        this.userMemoryExtraction.schedule({
+          userId,
+          conversationId,
+          userMessage: dto.content,
+        });
+      }
+
       try {
         const title = await this.maybeSetAiTitle(
           conversationId,
@@ -179,6 +194,7 @@ export class ChatService {
 
     // Exclude the message just saved — buildMessages appends it as the current turn
     const context = await this.memoryService.buildContext(
+      userId,
       conversationId,
       dto.content,
       userMessage.id,

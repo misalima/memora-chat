@@ -54,6 +54,10 @@ export class EmbeddingService implements IEmbeddingProvider {
     }
   }
 
+  get isMock(): boolean {
+    return !this.apiKey;
+  }
+
   async generateEmbedding(text: string): Promise<number[]> {
     const [embedding] = await this.generateEmbeddings([text]);
     return embedding;

@@ -16,6 +16,14 @@ export interface MemoryExcerpt {
   createdAt: string;
 }
 
+export interface MemoryUserFact {
+  id: string;
+  content: string;
+  category: 'preference' | 'profile' | 'project' | 'context';
+  /** 0 a 1, 3 casas; ausente quando a memória entrou sem busca por similaridade */
+  similarity?: number;
+}
+
 export interface MemoryMeta {
   conversationId: string;
   /** id da mensagem do usuário deste turno */
@@ -26,6 +34,8 @@ export interface MemoryMeta {
   summaryPreview: string | null;
   /** trechos recuperados pelo RAG, já filtrados pelo threshold, em ordem de similaridade */
   excerpts: MemoryExcerpt[];
+  /** fatos do usuário injetados neste turno */
+  userMemories: MemoryUserFact[];
 }
 
 function truncate(text: string, max: number): string {
@@ -52,6 +62,14 @@ export function buildMemoryMeta(
       snippet: truncate(message.content, SNIPPET_LENGTH),
       similarity: Math.round(message.similarity * 1000) / 1000,
       createdAt: message.createdAt.toISOString(),
+    })),
+    userMemories: context.userMemories.map((memory) => ({
+      id: memory.id,
+      content: memory.content,
+      category: memory.category,
+      ...(memory.similarity !== undefined
+        ? { similarity: Math.round(memory.similarity * 1000) / 1000 }
+        : {}),
     })),
   };
 }

@@ -1,8 +1,9 @@
 import type { MessageRole } from 'src/common/types/message-role';
+import type { RetrievedUserMemory } from '../user-memory/user-memory.types';
 
 /**
  * Represents the fully assembled context that will be sent to the LLM.
- * The MemoryService builds this from the 3 memory layers.
+ * The MemoryService builds this from the 4 memory layers.
  */
 export interface MemoryContext {
   /** The latest rolling summary of the conversation, if available */
@@ -13,6 +14,9 @@ export interface MemoryContext {
 
   /** Most recent messages (short-term window) */
   recentMessages: RecentMessage[];
+
+  /** Fatos duráveis sobre o usuário, vindos desta ou de outras conversas */
+  userMemories: RetrievedUserMemory[];
 }
 
 export interface RelevantMessage {

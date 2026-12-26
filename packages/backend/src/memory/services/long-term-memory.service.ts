@@ -2,13 +2,12 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { envNumber } from 'src/common/config/env-number';
 import { toMessageRole } from 'src/common/types/message-role';
-import { EmbeddingService } from './embedding.service';
 import { VectorStoreService } from './vector-store.service';
 import { RelevantMessage } from '../interfaces';
 
 /**
  * Long-Term Memory (RAG): retrieves semantically similar past messages
- * by embedding the current query and searching pgvector.
+ * using a precomputed query embedding and searching pgvector.
  */
 @Injectable()
 export class LongTermMemoryService {
@@ -18,7 +17,6 @@ export class LongTermMemoryService {
   private readonly shortTermLimit: number;
 
   constructor(
-    private embeddingService: EmbeddingService,
     private vectorStoreService: VectorStoreService,
     private configService: ConfigService,
   ) {
@@ -36,16 +34,17 @@ export class LongTermMemoryService {
   }
 
   async retrieveRelevantContext(
-    query: string,
     conversationId: string,
+    queryEmbedding: number[] | null,
     excludeMessageId?: string,
   ): Promise<RelevantMessage[]> {
-    try {
-      const queryEmbedding =
-        await this.embeddingService.generateEmbedding(query);
+    if (!queryEmbedding) {
+      return [];
+    }
 
+    try {
       this.logger.log(
-        `Long-term memory: query embedded (conversation ${conversationId})`,
+        `Long-term memory: searching with shared query embedding (conversation ${conversationId})`,
       );
 
       const results = await this.vectorStoreService.searchSimilar(

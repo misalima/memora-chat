@@ -1,7 +1,13 @@
-import { buildMessages, formatRoleLine } from './prompts';
+import {
+  buildMessages,
+  buildUserMemoryBlock,
+  formatRoleLine,
+  USER_MEMORY_HEADER,
+  USER_MEMORY_INSTRUCTIONS,
+} from './prompts';
 
 describe('buildMessages', () => {
-  it('orders system, summary, RAG excerpts, recent messages, then the current query', () => {
+  it('orders system, user facts, summary, RAG excerpts, recent messages, then the current query', () => {
     const messages = buildMessages('pergunta atual', {
       summary: 'falou de gatos',
       relevantMessages: [
@@ -17,9 +23,18 @@ describe('buildMessages', () => {
         { id: 'm1', role: 'user', content: 'oi' },
         { id: 'm2', role: 'assistant', content: 'olá' },
       ],
+      userMemories: [
+        {
+          id: 'um-1',
+          content: 'Trabalha com NestJS',
+          category: 'profile',
+          updatedAt: new Date('2026-01-01T00:00:00.000Z'),
+        },
+      ],
     });
 
     expect(messages.map((message) => message.role)).toEqual([
+      'system',
       'system',
       'system',
       'system',
@@ -28,11 +43,50 @@ describe('buildMessages', () => {
       'user',
     ]);
     expect(messages[0].content).toContain('Você é o Memora');
-    expect(messages[1].content).toContain('falou de gatos');
-    expect(messages[2].content).toContain('gosto de felinos');
-    expect(messages[3]).toEqual({ role: 'user', content: 'oi' });
-    expect(messages[4]).toEqual({ role: 'assistant', content: 'olá' });
-    expect(messages[5]).toEqual({ role: 'user', content: 'pergunta atual' });
+    expect(messages[1].content).toContain(USER_MEMORY_HEADER);
+    expect(messages[1].content).toContain('[perfil] Trabalha com NestJS');
+    expect(messages[1].content).toContain(USER_MEMORY_INSTRUCTIONS);
+    expect(messages[2].content).toContain('falou de gatos');
+    expect(messages[3].content).toContain('gosto de felinos');
+    expect(messages[4]).toEqual({ role: 'user', content: 'oi' });
+    expect(messages[5]).toEqual({ role: 'assistant', content: 'olá' });
+    expect(messages[6]).toEqual({ role: 'user', content: 'pergunta atual' });
+  });
+
+  it('skips the user memory block when there are no facts', () => {
+    const messages = buildMessages('oi', {
+      summary: null,
+      relevantMessages: [],
+      recentMessages: [],
+      userMemories: [],
+    });
+
+    expect(messages).toHaveLength(2);
+    expect(messages[0].content).toContain('Você é o Memora');
+    expect(messages[1]).toEqual({ role: 'user', content: 'oi' });
+  });
+});
+
+describe('buildUserMemoryBlock', () => {
+  it('labels categories in Portuguese', () => {
+    const block = buildUserMemoryBlock([
+      {
+        id: '1',
+        content: 'Prefere respostas curtas',
+        category: 'preference',
+        updatedAt: new Date(),
+      },
+      {
+        id: '2',
+        content: 'Está construindo o EduNex',
+        category: 'project',
+        updatedAt: new Date(),
+      },
+    ]);
+
+    expect(block).toContain('[preferência] Prefere respostas curtas');
+    expect(block).toContain('[projeto] Está construindo o EduNex');
+    expect(block).toContain(USER_MEMORY_INSTRUCTIONS);
   });
 });
 

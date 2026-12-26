@@ -4,7 +4,7 @@ interface EmptyChatStateProps {
 }
 
 const SUGGESTIONS = [
-  'Me explique RAG de um jeito simples',
+  'Me ajude a organizar minha semana',
   'Quero planejar meus estudos desta semana',
   'Me ajude a revisar um trecho de código',
   'Vou te contar algo para você lembrar depois',
@@ -31,8 +31,8 @@ export function EmptyChatState({
         {title}
       </h2>
       <p className="mx-auto mt-3 max-w-xl text-sm text-teal-800/80 dark:text-teal-300/70">
-        O Memora combina as mensagens recentes, trechos relevantes de antes e um
-        resumo da conversa para manter o contexto.
+        Pode contar comigo: eu lembro do que você me conta, mesmo em outras
+        conversas.
       </p>
       <div className="mt-6 flex flex-wrap justify-center gap-2">
         {SUGGESTIONS.map((suggestion) => (

@@ -69,7 +69,10 @@ export const sendMessageStream = async (
       else if (eventName === 'titleUpdated') handlers.onTitleUpdated?.(payload);
       else if (eventName === 'memory') handlers.onMemory?.(payload);
       else if (eventName === 'error') {
-        handlers.onError?.(payload.message ?? 'Erro no stream');
+        handlers.onError?.(
+          payload.message ??
+            'Não foi possível gerar a resposta. Tente novamente.',
+        );
       }
     } catch {
       // ignore malformed chunk

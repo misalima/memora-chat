@@ -7,6 +7,7 @@ import { ChatService } from './chat.service';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { LlmService } from 'src/llm/llm.service';
 import { MemoryService } from 'src/memory/memory.service';
+import { UserMemoryExtractionService } from 'src/memory/user-memory/user-memory-extraction.service';
 import { LlmError, LLM_ERROR_MESSAGES } from 'src/llm/llm-error';
 import { StreamAbortedError } from 'src/llm/inference';
 import { encodeMessageCursor } from './message-cursor';
@@ -15,6 +16,7 @@ const context = {
   summary: null,
   relevantMessages: [],
   recentMessages: [],
+  userMemories: [],
 };
 
 function setup() {
@@ -45,17 +47,21 @@ function setup() {
     buildContext: jest.fn().mockResolvedValue(context),
     persistMessage: jest.fn().mockResolvedValue(undefined),
   };
+  const extraction = {
+    schedule: jest.fn(),
+  };
   const service = new ChatService(
     prisma as unknown as PrismaService,
     llm as unknown as LlmService,
     memory as unknown as MemoryService,
+    extraction as unknown as UserMemoryExtractionService,
   );
-  return { service, prisma, llm, memory };
+  return { service, prisma, llm, memory, extraction };
 }
 
 describe('ChatService', () => {
   it('creates a conversation, answers, and titles the first exchange', async () => {
-    const { service, prisma, llm, memory } = setup();
+    const { service, prisma, llm, memory, extraction } = setup();
 
     const reply = await service.sendMessage('user-1', { content: 'oi' });
 
@@ -63,10 +69,16 @@ describe('ChatService', () => {
       data: { title: 'Nova conversa', userId: 'user-1' },
     });
     expect(memory.buildContext).toHaveBeenCalledWith(
+      'user-1',
       'conv-1',
       'oi',
       'user-msg',
     );
+    expect(extraction.schedule).toHaveBeenCalledWith({
+      userId: 'user-1',
+      conversationId: 'conv-1',
+      userMessage: 'oi',
+    });
     expect(llm.generateResponse).toHaveBeenCalledWith('oi', context);
     expect(memory.persistMessage).toHaveBeenCalledWith('user-msg', 'oi');
     expect(memory.persistMessage).toHaveBeenCalledWith(
@@ -126,6 +138,14 @@ describe('ChatService', () => {
           createdAt: new Date('2026-12-20T18:03:11.000Z'),
         },
       ],
+      userMemories: [
+        {
+          id: 'um-1',
+          content: 'Trabalha com NestJS',
+          category: 'profile',
+          updatedAt: new Date('2026-12-20T18:00:00.000Z'),
+        },
+      ],
     });
     llm.streamResponse.mockImplementation(async function* () {
       await Promise.resolve();
@@ -157,9 +177,53 @@ describe('ChatService', () => {
             createdAt: '2026-12-20T18:03:11.000Z',
           },
         ],
+        userMemories: [
+          {
+            id: 'um-1',
+            content: 'Trabalha com NestJS',
+            category: 'profile',
+          },
+        ],
       },
     });
     expect(events[2].event).toBe('token');
+  });
+
+  it('schedules user memory extraction after a complete stream', async () => {
+    const { service, llm, extraction } = setup();
+    llm.streamResponse.mockImplementation(async function* () {
+      await Promise.resolve();
+      yield 'olá';
+    });
+
+    for await (const event of service.streamMessage('user-1', {
+      content: 'mensagem longa o suficiente',
+    })) {
+      void event;
+    }
+
+    expect(extraction.schedule).toHaveBeenCalledWith({
+      userId: 'user-1',
+      conversationId: 'conv-1',
+      userMessage: 'mensagem longa o suficiente',
+    });
+  });
+
+  it('does not schedule extraction for partial stream replies', async () => {
+    const { service, llm, extraction } = setup();
+    llm.streamResponse.mockImplementation(async function* () {
+      await Promise.resolve();
+      yield 'olá';
+      throw new LlmError('provider_error', LLM_ERROR_MESSAGES.provider_error);
+    });
+
+    for await (const event of service.streamMessage('user-1', {
+      content: 'mensagem longa o suficiente',
+    })) {
+      void event;
+    }
+
+    expect(extraction.schedule).not.toHaveBeenCalled();
   });
 
   it('streams tokens and finishes with the same saved reply', async () => {

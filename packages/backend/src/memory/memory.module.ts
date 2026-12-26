@@ -7,9 +7,14 @@ import { VectorStoreService } from './services/vector-store.service';
 import { ShortTermMemoryService } from './services/short-term-memory.service';
 import { LongTermMemoryService } from './services/long-term-memory.service';
 import { RollingSummaryService } from './services/rolling-summary.service';
+import { UserMemoryStore } from './user-memory/user-memory.store';
+import { UserMemoryService } from './user-memory/user-memory.service';
+import { UserMemoryExtractionService } from './user-memory/user-memory-extraction.service';
+import { UserMemoryController } from './user-memory/user-memory.controller';
 
 @Module({
   imports: [PrismaModule, LlmModule],
+  controllers: [UserMemoryController],
   providers: [
     MemoryService,
     EmbeddingService,
@@ -17,7 +22,10 @@ import { RollingSummaryService } from './services/rolling-summary.service';
     ShortTermMemoryService,
     LongTermMemoryService,
     RollingSummaryService,
+    UserMemoryStore,
+    UserMemoryService,
+    UserMemoryExtractionService,
   ],
-  exports: [MemoryService],
+  exports: [MemoryService, UserMemoryService, UserMemoryExtractionService],
 })
 export class MemoryModule {}

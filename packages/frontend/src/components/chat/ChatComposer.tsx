@@ -229,8 +229,8 @@ export function ChatComposer({
             <button
               type="button"
               onClick={onStop}
-              aria-label="Parar geração"
-              title="Parar geração"
+              aria-label="Parar resposta"
+              title="Parar resposta"
               className="mb-0.5 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-teal-700 text-white transition hover:bg-teal-800 dark:bg-teal-600 dark:hover:bg-teal-500"
             >
               <svg
@@ -270,7 +270,7 @@ export function ChatComposer({
         </div>
         <p className="mt-2 text-center text-xs text-teal-800/60 dark:text-teal-400/60">
           Enter envia · Shift+Enter quebra linha
-          {showMic ? ' · Esc para o ditado' : ''}
+          {showMic ? ' · Esc cancela o ditado' : ''}
         </p>
       </div>
     </form>
