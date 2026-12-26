@@ -276,6 +276,7 @@ export function useChatStream({
                     ? {
                         ...c,
                         lastMessage: done.content,
+                        updatedAt: new Date().toISOString(),
                       }
                     : c,
                 );
@@ -285,6 +286,7 @@ export function useChatStream({
                   id: done.conversationId,
                   title: 'Nova conversa',
                   lastMessage: done.content,
+                  updatedAt: new Date().toISOString(),
                 },
                 ...prev,
               ];

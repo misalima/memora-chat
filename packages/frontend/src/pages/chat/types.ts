@@ -9,6 +9,7 @@ export interface Conversation {
   id: string;
   title: string;
   lastMessage: string | null;
+  updatedAt: string;
 }
 
 export interface MemoryExcerpt {

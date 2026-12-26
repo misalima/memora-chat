@@ -4,6 +4,7 @@ import remarkGfm from 'remark-gfm';
 import { ThemeToggle } from '../ThemeToggle';
 import { logout } from '../../services/auth/authService';
 import type { Conversation } from '../../pages/chat/types';
+import { groupConversations } from '../../pages/chat/groupConversations';
 import { SidebarSkeleton } from './SidebarSkeleton';
 
 interface ConversationSidebarProps {
@@ -44,6 +45,7 @@ export function ConversationSidebar({
         );
       })
     : conversations;
+  const groups = groupConversations(filtered);
 
   return (
     <>
@@ -139,55 +141,70 @@ export function ConversationSidebar({
                 : 'Nenhuma conversa ainda.'}
             </div>
           ) : (
-            filtered.map((conv) => (
-              <div
-                key={conv.id}
-                onClick={() => onOpen(conv.id)}
-                onAnimationEnd={() => onFreshEnd(conv.id)}
-                className={`group flex cursor-pointer items-start gap-2 border-b border-teal-50 p-4 transition hover:bg-teal-50/60 dark:border-white/5 dark:hover:bg-white/[0.04] ${
-                  currentConversationId === conv.id
-                    ? 'border-l-4 border-l-teal-700 bg-teal-50 dark:border-l-teal-400 dark:bg-white/[0.06]'
-                    : ''
-                } ${freshIds.has(conv.id) ? 'sidebar-conv-enter' : ''}`}
-              >
-                <div className="min-w-0 flex-1">
-                  <div className="truncate font-medium text-teal-950 dark:text-teal-50">
-                    {conv.title || 'Nova conversa'}
-                  </div>
-                  {conv.lastMessage && (
-                    <div className="markdown-preview mt-1 text-gray-500 dark:text-teal-300/70">
-                      <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                        {conv.lastMessage}
-                      </ReactMarkdown>
-                    </div>
-                  )}
-                </div>
-                <button
-                  type="button"
-                  aria-label={`Excluir ${conv.title || 'conversa'}`}
-                  title="Excluir"
-                  onClick={(event) => onAskDelete(event, conv.id)}
-                  className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-teal-800/50 transition hover:bg-red-50 hover:text-red-600 dark:text-teal-400/50 dark:hover:bg-rose-950/60 dark:hover:text-rose-400 md:opacity-0 md:group-hover:opacity-100"
-                >
-                  <svg
-                    xmlns="http://www.w3.org/2000/svg"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.8"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    className="h-4 w-4"
-                    aria-hidden="true"
+            groups.map((group) => (
+              <section key={group.label}>
+                <h2 className="px-4 pt-4 pb-1 text-xs font-medium uppercase tracking-wide text-teal-800/60 dark:text-teal-400/60">
+                  {group.label}
+                </h2>
+                {group.items.map((conv) => (
+                  <div
+                    key={conv.id}
+                    onAnimationEnd={() => onFreshEnd(conv.id)}
+                    className={`group relative border-b border-teal-50 transition hover:bg-teal-50/60 dark:border-white/5 dark:hover:bg-white/[0.04] ${
+                      currentConversationId === conv.id
+                        ? 'bg-teal-50 dark:bg-white/[0.06]'
+                        : ''
+                    } ${freshIds.has(conv.id) ? 'sidebar-conv-enter' : ''}`}
                   >
-                    <polyline points="3 6 5 6 21 6" />
-                    <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
-                    <path d="M10 11v6" />
-                    <path d="M14 11v6" />
-                    <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
-                  </svg>
-                </button>
-              </div>
+                    <button
+                      type="button"
+                      onClick={() => onOpen(conv.id)}
+                      aria-current={
+                        currentConversationId === conv.id ? 'page' : undefined
+                      }
+                      className="flex w-full items-start gap-2 p-4 pr-12 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-teal-600/40"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate font-medium text-teal-950 dark:text-teal-50">
+                          {conv.title || 'Nova conversa'}
+                        </div>
+                        {conv.lastMessage && (
+                          <div className="markdown-preview mt-1 text-teal-800/70 dark:text-teal-300/70">
+                            <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                              {conv.lastMessage}
+                            </ReactMarkdown>
+                          </div>
+                        )}
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Excluir ${conv.title || 'conversa'}`}
+                      title="Excluir"
+                      onClick={(event) => onAskDelete(event, conv.id)}
+                      className="absolute right-3 top-3 inline-flex h-8 w-8 items-center justify-center rounded-lg text-teal-800/50 transition hover:bg-red-50 hover:text-red-600 dark:text-teal-400/50 dark:hover:bg-rose-950/60 dark:hover:text-rose-400 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100"
+                    >
+                      <svg
+                        xmlns="http://www.w3.org/2000/svg"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.8"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        className="h-4 w-4"
+                        aria-hidden="true"
+                      >
+                        <polyline points="3 6 5 6 21 6" />
+                        <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                        <path d="M10 11v6" />
+                        <path d="M14 11v6" />
+                        <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+                      </svg>
+                    </button>
+                  </div>
+                ))}
+              </section>
             ))
           )}
         </div>
