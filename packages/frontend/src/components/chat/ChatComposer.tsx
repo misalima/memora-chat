@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef } from 'react';
 import {
   appendDictationSegment,
+  clampComposerText,
   combineComposerDraft,
+  MAX_COMPOSER_LENGTH,
   useSpeechDictation,
 } from '../../pages/chat/useSpeechDictation';
 
@@ -43,6 +45,15 @@ export function ChatComposer({
     [onChange, onResize],
   );
 
+  const updateComposerValue = useCallback(
+    (next: string) => {
+      const clamped = clampComposerText(next);
+      valueRef.current = clamped;
+      onChange(clamped);
+    },
+    [onChange],
+  );
+
   const dictation = useSpeechDictation({
     lang: 'pt-BR',
     onFinalTranscript: handleFinalTranscript,
@@ -65,9 +76,10 @@ export function ChatComposer({
     abortDictation();
   }, [conversationId, abortDictation]);
 
-  // Escape cancels dictation and discards interim text.
+  // Escape cancels dictation and discards interim text, including after a soft stop.
+  const hasPendingDictation = isListening || Boolean(interimTranscript.trim());
   useEffect(() => {
-    if (!isListening) return;
+    if (!hasPendingDictation) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.preventDefault();
@@ -76,12 +88,11 @@ export function ChatComposer({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isListening, abortDictation]);
+  }, [hasPendingDictation, abortDictation]);
 
   const submitWithDictationStop = (event: React.FormEvent<HTMLFormElement>) => {
-    const content = combineComposerDraft(
-      valueRef.current,
-      interimTranscript,
+    const content = clampComposerText(
+      combineComposerDraft(valueRef.current, interimTranscript),
     ).trim();
     if (!content) {
       event.preventDefault();
@@ -131,12 +142,12 @@ export function ChatComposer({
         <p
           aria-live="polite"
           className={
-            isListening && interim
-              ? 'mb-2 truncate rounded-xl border border-teal-100 bg-teal-50/60 px-3 py-1.5 text-sm text-teal-800/80 dark:border-white/10 dark:bg-white/[0.04] dark:text-teal-300/80'
+            interim
+              ? 'mb-2 max-h-24 overflow-y-auto rounded-xl border border-teal-100 bg-teal-50/60 px-3 py-1.5 text-sm whitespace-pre-wrap text-teal-800/80 dark:border-white/10 dark:bg-white/[0.04] dark:text-teal-300/80'
               : 'sr-only'
           }
         >
-          {isListening && interim ? (
+          {interim ? (
             <>
               <span
                 className="mr-2 inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-rose-500 align-middle motion-reduce:animate-none"
@@ -154,10 +165,9 @@ export function ChatComposer({
             ref={inputRef}
             rows={1}
             value={value}
+            maxLength={MAX_COMPOSER_LENGTH}
             onChange={(e) => {
-              const next = e.target.value;
-              valueRef.current = next;
-              onChange(next);
+              updateComposerValue(e.target.value);
               onResize();
             }}
             onKeyDown={(e) => {

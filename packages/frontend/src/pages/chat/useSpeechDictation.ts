@@ -6,6 +6,8 @@ import {
   type SpeechRecognitionLike,
 } from './speechRecognition';
 
+export const MAX_COMPOSER_LENGTH = 4000;
+
 export interface UseSpeechDictationOptions {
   /** BCP 47 language tag. Defaults to Brazilian Portuguese. */
   lang?: string;
@@ -19,7 +21,7 @@ export interface UseSpeechDictationResult {
   interimTranscript: string;
   error: string | null;
   start: () => void;
-  /** Soft stop: ends listening immediately; finals for the open utterance may still arrive. */
+  /** Soft stop: ends listening immediately; pending speech is kept until a final arrives or the session ends. */
   stop: () => void;
   /** Hard cancel: discards interim text and ignores any late results from this session. */
   abort: () => void;
@@ -61,6 +63,7 @@ export function useSpeechDictation(
   const wantListeningRef = useRef(false);
   const sessionIdRef = useRef(0);
   const lastFinalIndexRef = useRef(-1);
+  const interimTranscriptRef = useRef('');
   const onFinalRef = useRef(onFinalTranscript);
   const langRef = useRef(lang);
 
@@ -73,6 +76,19 @@ export function useSpeechDictation(
   }, [lang]);
 
   const clearError = useCallback(() => setError(null), []);
+
+  const updateInterim = useCallback((value: string) => {
+    interimTranscriptRef.current = value;
+    setInterimTranscript(value);
+  }, []);
+
+  const flushInterim = useCallback(() => {
+    const pending = interimTranscriptRef.current.trim();
+    updateInterim('');
+    if (pending) {
+      onFinalRef.current?.(pending);
+    }
+  }, [updateInterim]);
 
   const detachRecognition = useCallback(
     (recognition: SpeechRecognitionLike) => {
@@ -111,24 +127,28 @@ export function useSpeechDictation(
   const stop = useCallback(() => {
     wantListeningRef.current = false;
     // Flip listening off immediately so a rapid second click can restart.
+    // Keep the interim until a final arrives or the session ends.
     setIsListening(false);
-    setInterimTranscript('');
     const recognition = recognitionRef.current;
-    if (!recognition) return;
+    if (!recognition) {
+      flushInterim();
+      return;
+    }
     try {
       recognition.stop();
     } catch {
       recognitionRef.current = null;
+      flushInterim();
     }
-  }, []);
+  }, [flushInterim]);
 
   const abort = useCallback(() => {
     wantListeningRef.current = false;
     invalidateSession();
     setIsListening(false);
-    setInterimTranscript('');
+    updateInterim('');
     teardown('abort');
-  }, [invalidateSession, teardown]);
+  }, [invalidateSession, teardown, updateInterim]);
 
   const start = useCallback(() => {
     const Recognition = getSpeechRecognitionConstructor();
@@ -136,6 +156,9 @@ export function useSpeechDictation(
       setError('Seu navegador não oferece ditado por voz.');
       return;
     }
+
+    // Keep the last utterance if the previous session is still winding down.
+    flushInterim();
 
     setError(null);
     wantListeningRef.current = true;
@@ -175,7 +198,7 @@ export function useSpeechDictation(
         }
       }
 
-      setInterimTranscript(interim);
+      updateInterim(interim);
 
       const trimmedFinal = finalized.trim();
       if (trimmedFinal) {
@@ -202,9 +225,9 @@ export function useSpeechDictation(
     recognition.onend = () => {
       if (sessionIdRef.current !== sessionId) return;
 
-      setInterimTranscript('');
       if (wantListeningRef.current) {
-        // Chrome ends continuous sessions periodically; restart while desired.
+        // Chrome ends continuous sessions periodically; keep leftover speech, then restart.
+        flushInterim();
         try {
           lastFinalIndexRef.current = -1;
           recognition.start();
@@ -213,6 +236,9 @@ export function useSpeechDictation(
           // InvalidStateError or similar — give up this session.
           wantListeningRef.current = false;
         }
+      } else {
+        // Soft stop finished without a final result — keep what was already heard.
+        flushInterim();
       }
       setIsListening(false);
       if (recognitionRef.current === recognition) {
@@ -231,7 +257,7 @@ export function useSpeechDictation(
       recognitionRef.current = null;
       setError('Não foi possível iniciar o ditado. Tente novamente.');
     }
-  }, [invalidateSession, teardown]);
+  }, [flushInterim, invalidateSession, teardown, updateInterim]);
 
   const toggle = useCallback(() => {
     if (wantListeningRef.current || isListening) {
@@ -239,7 +265,8 @@ export function useSpeechDictation(
       return;
     }
     // After a soft stop, recognition may still be winding down — start()
-    // aborts/replaces it so a rapid second click restarts cleanly.
+    // flushes pending speech, then replaces the session so a rapid second
+    // click restarts cleanly.
     start();
   }, [isListening, start, stop]);
 
@@ -264,6 +291,14 @@ export function useSpeechDictation(
   };
 }
 
+/** Keep composer text within the backend message limit. */
+export function clampComposerText(
+  text: string,
+  maxLength = MAX_COMPOSER_LENGTH,
+): string {
+  return text.length > maxLength ? text.slice(0, maxLength) : text;
+}
+
 /** Append a finalized dictation segment to existing composer text with spacing. */
 export function appendDictationSegment(
   existing: string,
@@ -271,10 +306,10 @@ export function appendDictationSegment(
 ): string {
   const next = segment.trim();
   if (!next) return existing;
-  if (!existing) return next;
-  if (/\s$/.test(existing)) return `${existing}${next}`;
-  if (/^[.,!?;:]/.test(next)) return `${existing}${next}`;
-  return `${existing} ${next}`;
+  if (!existing) return clampComposerText(next);
+  if (/\s$/.test(existing)) return clampComposerText(`${existing}${next}`);
+  if (/^[.,!?;:]/.test(next)) return clampComposerText(`${existing}${next}`);
+  return clampComposerText(`${existing} ${next}`);
 }
 
 /** Combine committed composer text with the live interim transcript. */

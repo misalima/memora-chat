@@ -12,6 +12,7 @@ import {
   sendMessageStream,
 } from '../../services/chat/chatService';
 import type { Conversation, MemoryMeta, Message } from './types';
+import { MAX_COMPOSER_LENGTH } from './useSpeechDictation';
 
 interface UseChatStreamArgs {
   currentConversation: string | null;
@@ -150,7 +151,9 @@ export function useChatStream({
     contentOverride?: string,
   ) => {
     e.preventDefault();
-    const messageContent = (contentOverride ?? inputMessage).trim();
+    const messageContent = (contentOverride ?? inputMessage)
+      .trim()
+      .slice(0, MAX_COMPOSER_LENGTH);
     if (!messageContent || sending) return;
 
     const sendId = activeSendIdRef.current + 1;
