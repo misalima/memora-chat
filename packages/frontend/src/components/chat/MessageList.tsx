@@ -10,11 +10,13 @@ interface MessageListProps {
   messages: Message[];
   loading: boolean;
   loadingOlder: boolean;
+  hasMore: boolean;
   sending: boolean;
   firstName?: string;
   endRef: RefObject<HTMLDivElement | null>;
   scrollContainerRef: RefObject<HTMLDivElement | null>;
   onScroll: (event: UIEvent<HTMLDivElement>) => void;
+  onLoadOlder: () => void;
   memoryByAssistantId: Record<string, MemoryMeta>;
   selectedAssistantId: string | null;
   memoryPanelOpen: boolean;
@@ -26,11 +28,13 @@ export function MessageList({
   messages,
   loading,
   loadingOlder,
+  hasMore,
   sending,
   firstName,
   endRef,
   scrollContainerRef,
   onScroll,
+  onLoadOlder,
   memoryByAssistantId,
   selectedAssistantId,
   memoryPanelOpen,
@@ -51,6 +55,16 @@ export function MessageList({
           >
             Carregando mensagens anteriores...
           </p>
+        ) : hasMore && messages.length > 0 ? (
+          <div className="flex justify-center">
+            <button
+              type="button"
+              onClick={onLoadOlder}
+              className="font-sans text-xs text-teal-700/80 underline-offset-2 transition hover:text-teal-900 hover:underline dark:text-teal-200/70 dark:hover:text-teal-100"
+            >
+              Carregar mensagens anteriores
+            </button>
+          </div>
         ) : null}
         {loading && !messages.length ? (
           <MessageListSkeleton />

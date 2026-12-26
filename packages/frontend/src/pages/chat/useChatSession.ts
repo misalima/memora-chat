@@ -65,6 +65,10 @@ export function useChatSession(
   };
 
   const openConversation = (id: string) => {
+    if (id === conversationsState.currentConversation) {
+      setSidebarOpen(false);
+      return;
+    }
     stream.prepareOpenConversation();
     conversationsState.openConversation(id, (cached) => {
       stream.setMessages(cached ?? []);
@@ -94,6 +98,7 @@ export function useChatSession(
     handleScroll: stream.handleScroll,
     loadingOlder: stream.loadingOlder,
     hasMore: stream.hasMore,
+    loadOlderMessages: stream.loadOlderMessages,
     inputRef: stream.inputRef,
     resizeInput: stream.resizeInput,
     handleSendMessage: stream.handleSendMessage,

@@ -14,12 +14,12 @@ import {
   sendMessageStream,
 } from '../../services/chat/chatService';
 import {
+  mergeHistoryPage,
   prependOlderPage,
   updateCacheMessages,
   type MessagesCache,
 } from './messagesCache';
 import type { Conversation, MemoryMeta, Message } from './types';
-import { EMPTY_MESSAGES_PAGE } from './types';
 
 const NEAR_BOTTOM_PX = 120;
 const NEAR_TOP_PX = 80;
@@ -73,13 +73,24 @@ export function useChatStream({
   const shouldJumpToBottomRef = useRef(false);
   const pendingPreserveScrollRef = useRef<number | null>(null);
 
-  const hasMore = currentConversation
-    ? (messagesCache[currentConversation]?.hasMore ?? false)
-    : false;
+  const setMessagesCacheSynced: Dispatch<SetStateAction<MessagesCache>> = (
+    value,
+  ) => {
+    setMessagesCache((prev) => {
+      const next = typeof value === 'function' ? value(prev) : value;
+      messagesCacheRef.current = next;
+      return next;
+    });
+  };
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     messagesCacheRef.current = messagesCache;
   }, [messagesCache]);
+
+  const cacheEntry = currentConversation
+    ? messagesCache[currentConversation]
+    : undefined;
+  const hasMore = Boolean(cacheEntry?.historyLoaded && cacheEntry.hasMore);
 
   const resizeInput = () => {
     const el = inputRef.current;
@@ -92,25 +103,33 @@ export function useChatStream({
     setLoading(true);
     try {
       const data = await getMessages(conversationId);
-      if (
-        sendingRef.current &&
-        conversationId === streamingConversationIdRef.current
-      ) {
-        return;
-      }
-      const page = {
+      const history = {
         messages: data.messages as Message[],
         nextCursor: data.nextCursor ?? null,
         hasMore: Boolean(data.hasMore),
+        historyLoaded: true,
       };
-      setMessagesCache((prev) => ({
+      const merged = mergeHistoryPage(
+        messagesCacheRef.current[conversationId],
+        history,
+      );
+      setMessagesCacheSynced((prev) => ({
         ...prev,
-        [conversationId]: page,
+        [conversationId]: mergeHistoryPage(prev[conversationId], history),
       }));
-      if (currentConversationRef.current === conversationId) {
-        shouldJumpToBottomRef.current = true;
-        setMessages(page.messages);
+
+      if (currentConversationRef.current !== conversationId) return;
+
+      const streamingThisConversation =
+        sendingRef.current &&
+        conversationId === streamingConversationIdRef.current;
+      if (streamingThisConversation) {
+        // Show history under the in-flight bubbles without jumping.
+        setMessages(merged.messages);
+        return;
       }
+      shouldJumpToBottomRef.current = true;
+      setMessages(merged.messages);
     } catch (error) {
       console.error('Error loading messages:', error);
       setErrorMessage('Não foi possível carregar as mensagens desta conversa.');
@@ -124,7 +143,7 @@ export function useChatStream({
     if (!conversationId || loadingOlderRef.current) return;
 
     const entry = messagesCacheRef.current[conversationId];
-    if (!entry?.hasMore || !entry.nextCursor) return;
+    if (!entry?.historyLoaded || !entry.hasMore || !entry.nextCursor) return;
 
     loadingOlderRef.current = true;
     setLoadingOlder(true);
@@ -139,11 +158,14 @@ export function useChatStream({
         messages: data.messages as Message[],
         nextCursor: data.nextCursor ?? null,
         hasMore: Boolean(data.hasMore),
+        historyLoaded: true,
       };
 
+      // Prepend must preserve reading position, never jump to bottom.
+      shouldJumpToBottomRef.current = false;
       pendingPreserveScrollRef.current =
         scrollContainerRef.current?.scrollHeight ?? 0;
-      setMessagesCache((prev) => {
+      setMessagesCacheSynced((prev) => {
         const current = prev[conversationId];
         if (!current) return prev;
         return {
@@ -174,13 +196,7 @@ export function useChatStream({
 
   useEffect(() => {
     if (!currentConversation) return;
-    if (
-      sendingRef.current &&
-      currentConversation === streamingConversationIdRef.current
-    ) {
-      return;
-    }
-    if (messagesCache[currentConversation]) return;
+    if (messagesCache[currentConversation]?.historyLoaded) return;
     const conversationId = currentConversation;
     const id = window.setTimeout(() => {
       void loadMessages(conversationId);
@@ -198,6 +214,8 @@ export function useChatStream({
       const previousHeight = pendingPreserveScrollRef.current;
       el.scrollTop = el.scrollHeight - previousHeight + el.scrollTop;
       pendingPreserveScrollRef.current = null;
+      // Older pages never jump to bottom even if a stale flag was armed.
+      shouldJumpToBottomRef.current = false;
       return;
     }
 
@@ -215,6 +233,16 @@ export function useChatStream({
       });
     }
   }, [messages]);
+
+  // Tall viewports: first page may not overflow, so scroll never fires.
+  useEffect(() => {
+    const el = scrollContainerRef.current;
+    if (!el || !hasMore || loadingOlder || messages.length === 0) return;
+    if (el.scrollHeight <= el.clientHeight + 1) {
+      void loadOlderMessages();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [messages, hasMore, loadingOlder]);
 
   const handleScroll = (event: UIEvent<HTMLDivElement>) => {
     const el = event.currentTarget;
@@ -237,7 +265,7 @@ export function useChatStream({
     updater: (prev: Message[]) => Message[],
   ) => {
     if (conversationId) {
-      setMessagesCache((prev) =>
+      setMessagesCacheSynced((prev) =>
         updateCacheMessages(prev, conversationId, updater),
       );
     }
@@ -331,25 +359,37 @@ export function useChatStream({
             if (!isActiveSend()) return;
             conversationId = ready.conversationId;
             streamingConversationIdRef.current = ready.conversationId;
-            setMessagesCache((prev) => {
-              const existing =
-                prev[ready.conversationId] ??
-                (baseMessages.length
-                  ? {
-                      messages: baseMessages,
-                      nextCursor: null,
-                      hasMore: false,
-                    }
-                  : EMPTY_MESSAGES_PAGE);
+            setMessagesCacheSynced((prev) => {
+              const existing = prev[ready.conversationId];
+              if (existing) {
+                return {
+                  ...prev,
+                  [ready.conversationId]: {
+                    ...existing,
+                    messages: [
+                      ...existing.messages,
+                      userMessage,
+                      { ...assistantMessage, content: assistantContent },
+                    ],
+                  },
+                };
+              }
+
+              // Brand-new chats have no prior history. Existing chats whose
+              // first page has not loaded yet must not be marked historyLoaded
+              // with hasMore: false — that would hide older messages forever.
+              const isBrandNew = !originConversationId;
               return {
                 ...prev,
                 [ready.conversationId]: {
-                  ...existing,
                   messages: [
-                    ...existing.messages,
+                    ...baseMessages,
                     userMessage,
                     { ...assistantMessage, content: assistantContent },
                   ],
+                  nextCursor: null,
+                  hasMore: false,
+                  historyLoaded: isBrandNew,
                 },
               };
             });
@@ -365,7 +405,7 @@ export function useChatStream({
             assistantContent += token;
             const id = streamingConversationIdRef.current;
             if (id) {
-              setMessagesCache((prev) =>
+              setMessagesCacheSynced((prev) =>
                 updateCacheMessages(prev, id, (list) =>
                   list.map((msg) =>
                     msg.id === assistantId
@@ -405,7 +445,7 @@ export function useChatStream({
                 ),
               );
             }
-            setMessagesCache((prev) =>
+            setMessagesCacheSynced((prev) =>
               updateCacheMessages(prev, done.conversationId, (list) => [
                 ...list.filter(
                   (msg) =>
@@ -517,21 +557,26 @@ export function useChatStream({
               try {
                 const data = await getMessages(reloadId);
                 if (!isActiveSend()) return;
-                const page = {
+                const latest = {
                   messages: data.messages as Message[],
                   nextCursor: data.nextCursor ?? null,
                   hasMore: Boolean(data.hasMore),
+                  historyLoaded: true,
                 };
-                setMessagesCache((prev) => ({
+                const merged = mergeHistoryPage(
+                  messagesCacheRef.current[reloadId],
+                  latest,
+                );
+                setMessagesCacheSynced((prev) => ({
                   ...prev,
-                  [reloadId]: page,
+                  [reloadId]: mergeHistoryPage(prev[reloadId], latest),
                 }));
                 if (currentConversationRef.current === reloadId) {
-                  shouldJumpToBottomRef.current = true;
-                  setMessages(page.messages);
+                  // Do not jump — preserve older pages and reading context.
+                  setMessages(merged.messages);
                 }
                 if (memoryKeyToRemap && stoppedContent) {
-                  const match = [...page.messages]
+                  const match = [...merged.messages]
                     .reverse()
                     .find(
                       (msg) =>

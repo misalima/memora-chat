@@ -1,13 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState, type SetStateAction } from 'react';
 import { getConversations } from '../../services/chat/chatService';
 import type { MessagesCache } from './messagesCache';
 import type { Conversation, Message } from './types';
 
 export function useConversations(onLoadError: (message: string) => void) {
   const [conversations, setConversations] = useState<Conversation[]>([]);
-  const [currentConversation, setCurrentConversation] = useState<string | null>(
-    null,
-  );
+  const [currentConversation, setCurrentConversationState] = useState<
+    string | null
+  >(null);
   const [messagesCache, setMessagesCache] = useState<MessagesCache>({});
   const [freshConversationIds, setFreshConversationIds] = useState<Set<string>>(
     () => new Set(),
@@ -16,9 +16,15 @@ export function useConversations(onLoadError: (message: string) => void) {
   const initialConversationsLoadedRef = useRef(false);
   const currentConversationRef = useRef<string | null>(null);
 
-  useEffect(() => {
-    currentConversationRef.current = currentConversation;
-  }, [currentConversation]);
+  const setCurrentConversation = (value: SetStateAction<string | null>) => {
+    setCurrentConversationState((prev) => {
+      const next = typeof value === 'function' ? value(prev) : value;
+      // Sync immediately inside the updater so in-flight older-page fetches
+      // that resolve after the switch commits see the new id.
+      currentConversationRef.current = next;
+      return next;
+    });
+  };
 
   const markConversationFresh = (id: string) => {
     seenConversationIdsRef.current.add(id);
@@ -60,6 +66,7 @@ export function useConversations(onLoadError: (message: string) => void) {
   };
 
   const handleNewConversation = (onResetMessages: () => void) => {
+    currentConversationRef.current = null;
     setCurrentConversation(null);
     onResetMessages();
   };
@@ -68,6 +75,7 @@ export function useConversations(onLoadError: (message: string) => void) {
     id: string,
     onShowMessages: (messages: Message[] | undefined) => void,
   ) => {
+    currentConversationRef.current = id;
     setCurrentConversation(id);
     onShowMessages(messagesCache[id]?.messages);
   };
