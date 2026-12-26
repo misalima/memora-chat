@@ -77,7 +77,7 @@ packages/
 | POST | `/chat/send` | JWT | `{ content, conversationId? }` → assistant reply |
 | POST | `/chat/send/stream` | JWT | Same payload; SSE events `conversationReady`, `memory`, `token`, `done`, `titleUpdated`, `error` |
 | GET | `/chat/conversations` | JWT | User's conversations |
-| GET | `/chat/conversations/:id/messages` | JWT | Messages of a conversation |
+| GET | `/chat/conversations/:id/messages` | JWT | Paginated messages (`limit` default 40, max 100; optional `cursor`) → `{ conversation, messages, nextCursor, hasMore }` |
 | DELETE | `/chat/conversations/:id` | JWT | Delete a conversation |
 
 The frontend calls `/api/*`, and the Vite dev server proxies those requests to `http://localhost:3000` with the `/api` prefix removed.

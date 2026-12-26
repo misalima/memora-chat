@@ -27,6 +27,19 @@ describe('Chat (e2e)', () => {
         data: { id: 'assistant-msg', content: 'olá', conversationId: 'conv-1' },
       };
     }),
+    getConversationMessages: jest.fn().mockResolvedValue({
+      conversation: { id: 'conv-1', title: 'Gatos' },
+      messages: [
+        {
+          id: 'm1',
+          role: 'user',
+          content: 'oi',
+          createdAt: '2026-01-01T00:00:00.000Z',
+        },
+      ],
+      nextCursor: null,
+      hasMore: false,
+    }),
   };
 
   beforeEach(async () => {
@@ -106,5 +119,45 @@ describe('Chat (e2e)', () => {
       .expect(400);
 
     expect(chat.sendMessage).not.toHaveBeenCalled();
+  });
+
+  it('GET /chat/conversations/:id/messages forwards limit and cursor', async () => {
+    await request(app.getHttpServer())
+      .get('/chat/conversations/conv-1/messages')
+      .query({ limit: 20, cursor: 'abc123' })
+      .expect(200)
+      .expect({
+        conversation: { id: 'conv-1', title: 'Gatos' },
+        messages: [
+          {
+            id: 'm1',
+            role: 'user',
+            content: 'oi',
+            createdAt: '2026-01-01T00:00:00.000Z',
+          },
+        ],
+        nextCursor: null,
+        hasMore: false,
+      });
+
+    expect(chat.getConversationMessages).toHaveBeenCalledWith(
+      'user-1',
+      'conv-1',
+      { limit: 20, cursor: 'abc123' },
+    );
+  });
+
+  it('rejects an out-of-range messages limit', async () => {
+    await request(app.getHttpServer())
+      .get('/chat/conversations/conv-1/messages')
+      .query({ limit: 0 })
+      .expect(400);
+
+    await request(app.getHttpServer())
+      .get('/chat/conversations/conv-1/messages')
+      .query({ limit: 101 })
+      .expect(400);
+
+    expect(chat.getConversationMessages).not.toHaveBeenCalled();
   });
 });

@@ -6,6 +6,10 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { SendMessageDto } from './dto/send-message.dto';
+import {
+  DEFAULT_MESSAGES_LIMIT,
+  type GetMessagesQueryDto,
+} from './dto/get-messages-query.dto';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { LlmService } from 'src/llm/llm.service';
 import { MemoryService } from 'src/memory/memory.service';
@@ -14,6 +18,7 @@ import { LlmError, LLM_ERROR_MESSAGES } from 'src/llm/llm-error';
 import type { MessageRole } from 'src/common/types/message-role';
 import type { ChatStreamEvent } from './chat-stream.types';
 import { buildMemoryMeta } from './memory-meta';
+import { decodeMessageCursor, encodeMessageCursor } from './message-cursor';
 
 @Injectable()
 export class ChatService {
@@ -262,7 +267,11 @@ export class ChatService {
     return title;
   }
 
-  async getConversationMessages(userId: string, conversationId: string) {
+  async getConversationMessages(
+    userId: string,
+    conversationId: string,
+    query: GetMessagesQueryDto = {},
+  ) {
     const conversation = await this.prisma.conversation.findFirst({
       where: { id: conversationId, userId },
     });
@@ -271,14 +280,42 @@ export class ChatService {
       throw new NotFoundException('Conversa não encontrada');
     }
 
-    const messages = await this.prisma.message.findMany({
-      where: { conversationId },
-      orderBy: { createdAt: 'asc' },
+    const limit = query.limit ?? DEFAULT_MESSAGES_LIMIT;
+    const cursor = query.cursor ? decodeMessageCursor(query.cursor) : null;
+
+    const rows = await this.prisma.message.findMany({
+      where: {
+        conversationId,
+        ...(cursor
+          ? {
+              OR: [
+                { createdAt: { lt: cursor.createdAt } },
+                {
+                  createdAt: cursor.createdAt,
+                  id: { lt: cursor.id },
+                },
+              ],
+            }
+          : {}),
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: limit + 1,
     });
+
+    const hasMore = rows.length > limit;
+    const page = hasMore ? rows.slice(0, limit) : rows;
+    const oldest = page[page.length - 1];
+    const nextCursor =
+      hasMore && oldest
+        ? encodeMessageCursor(oldest.createdAt, oldest.id)
+        : null;
+    const messages = page.reverse();
 
     return {
       conversation,
       messages,
+      nextCursor,
+      hasMore,
     };
   }
 
