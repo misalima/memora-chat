@@ -1,23 +1,35 @@
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type Dispatch,
   type FormEvent,
   type MutableRefObject,
   type SetStateAction,
+  type UIEvent,
 } from 'react';
 import {
   getMessages,
   sendMessageStream,
 } from '../../services/chat/chatService';
+import {
+  mergeHistoryPage,
+  prependOlderPage,
+  updateCacheMessages,
+  type MessagesCache,
+} from './messagesCache';
 import type { Conversation, MemoryMeta, Message } from './types';
+import { MAX_COMPOSER_LENGTH } from './useSpeechDictation';
+
+const NEAR_BOTTOM_PX = 120;
+const NEAR_TOP_PX = 80;
 
 interface UseChatStreamArgs {
   currentConversation: string | null;
   currentConversationRef: MutableRefObject<string | null>;
-  messagesCache: Record<string, Message[]>;
-  setMessagesCache: Dispatch<SetStateAction<Record<string, Message[]>>>;
+  messagesCache: MessagesCache;
+  setMessagesCache: Dispatch<SetStateAction<MessagesCache>>;
   setCurrentConversation: Dispatch<SetStateAction<string | null>>;
   setConversations: Dispatch<SetStateAction<Conversation[]>>;
   seenConversationIdsRef: MutableRefObject<Set<string>>;
@@ -45,15 +57,41 @@ export function useChatStream({
   const [messages, setMessages] = useState<Message[]>([]);
   const [inputMessage, setInputMessage] = useState('');
   const [sending, setSending] = useState(false);
+  const [loadingOlder, setLoadingOlder] = useState(false);
   const [memoryByAssistantId, setMemoryByAssistantId] = useState<
     Record<string, MemoryMeta>
   >({});
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const sendingRef = useRef(false);
   const streamingConversationIdRef = useRef<string | null>(null);
   const activeSendIdRef = useRef(0);
   const abortControllerRef = useRef<AbortController | null>(null);
+  const messagesCacheRef = useRef(messagesCache);
+  const loadingOlderRef = useRef(false);
+  const nearBottomRef = useRef(true);
+  const shouldJumpToBottomRef = useRef(false);
+  const pendingPreserveScrollRef = useRef<number | null>(null);
+
+  const setMessagesCacheSynced: Dispatch<SetStateAction<MessagesCache>> = (
+    value,
+  ) => {
+    setMessagesCache((prev) => {
+      const next = typeof value === 'function' ? value(prev) : value;
+      messagesCacheRef.current = next;
+      return next;
+    });
+  };
+
+  useLayoutEffect(() => {
+    messagesCacheRef.current = messagesCache;
+  }, [messagesCache]);
+
+  const cacheEntry = currentConversation
+    ? messagesCache[currentConversation]
+    : undefined;
+  const hasMore = Boolean(cacheEntry?.historyLoaded && cacheEntry.hasMore);
 
   const resizeInput = () => {
     const el = inputRef.current;
@@ -66,19 +104,33 @@ export function useChatStream({
     setLoading(true);
     try {
       const data = await getMessages(conversationId);
-      if (
+      const history = {
+        messages: data.messages as Message[],
+        nextCursor: data.nextCursor ?? null,
+        hasMore: Boolean(data.hasMore),
+        historyLoaded: true,
+      };
+      const merged = mergeHistoryPage(
+        messagesCacheRef.current[conversationId],
+        history,
+      );
+      setMessagesCacheSynced((prev) => ({
+        ...prev,
+        [conversationId]: mergeHistoryPage(prev[conversationId], history),
+      }));
+
+      if (currentConversationRef.current !== conversationId) return;
+
+      const streamingThisConversation =
         sendingRef.current &&
-        conversationId === streamingConversationIdRef.current
-      ) {
+        conversationId === streamingConversationIdRef.current;
+      if (streamingThisConversation) {
+        // Show history under the in-flight bubbles without jumping.
+        setMessages(merged.messages);
         return;
       }
-      setMessagesCache((prev) => ({
-        ...prev,
-        [conversationId]: data.messages,
-      }));
-      if (currentConversationRef.current === conversationId) {
-        setMessages(data.messages);
-      }
+      shouldJumpToBottomRef.current = true;
+      setMessages(merged.messages);
     } catch (error) {
       console.error('Error loading messages:', error);
       setErrorMessage('Não foi possível carregar as mensagens desta conversa.');
@@ -87,15 +139,65 @@ export function useChatStream({
     }
   };
 
+  const loadOlderMessages = async () => {
+    const conversationId = currentConversationRef.current;
+    if (!conversationId || loadingOlderRef.current) return;
+
+    const entry = messagesCacheRef.current[conversationId];
+    if (!entry?.historyLoaded || !entry.hasMore || !entry.nextCursor) return;
+
+    loadingOlderRef.current = true;
+    setLoadingOlder(true);
+
+    try {
+      const data = await getMessages(conversationId, {
+        cursor: entry.nextCursor,
+      });
+      if (currentConversationRef.current !== conversationId) return;
+
+      const olderPage = {
+        messages: data.messages as Message[],
+        nextCursor: data.nextCursor ?? null,
+        hasMore: Boolean(data.hasMore),
+        historyLoaded: true,
+      };
+
+      // Prepend must preserve reading position, never jump to bottom.
+      shouldJumpToBottomRef.current = false;
+      pendingPreserveScrollRef.current =
+        scrollContainerRef.current?.scrollHeight ?? 0;
+      setMessagesCacheSynced((prev) => {
+        const current = prev[conversationId];
+        if (!current) return prev;
+        return {
+          ...prev,
+          [conversationId]: prependOlderPage(current, olderPage),
+        };
+      });
+      setMessages((prev) => {
+        const existingIds = new Set(prev.map((message) => message.id));
+        const uniqueOlder = olderPage.messages.filter(
+          (message) => !existingIds.has(message.id),
+        );
+        return [...uniqueOlder, ...prev];
+      });
+    } catch (error) {
+      console.error('Error loading older messages:', error);
+      setErrorMessage('Não foi possível carregar mensagens anteriores.');
+    } finally {
+      loadingOlderRef.current = false;
+      setLoadingOlder(false);
+    }
+  };
+
+  useEffect(() => {
+    shouldJumpToBottomRef.current = true;
+    nearBottomRef.current = true;
+  }, [currentConversation]);
+
   useEffect(() => {
     if (!currentConversation) return;
-    if (
-      sendingRef.current &&
-      currentConversation === streamingConversationIdRef.current
-    ) {
-      return;
-    }
-    if (messagesCache[currentConversation]) return;
+    if (messagesCache[currentConversation]?.historyLoaded) return;
     const conversationId = currentConversation;
     const id = window.setTimeout(() => {
       void loadMessages(conversationId);
@@ -105,19 +207,68 @@ export function useChatStream({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentConversation, messagesCache]);
 
-  useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  useLayoutEffect(() => {
+    const el = scrollContainerRef.current;
+    if (!el) return;
+
+    if (pendingPreserveScrollRef.current !== null) {
+      const previousHeight = pendingPreserveScrollRef.current;
+      el.scrollTop = el.scrollHeight - previousHeight + el.scrollTop;
+      pendingPreserveScrollRef.current = null;
+      // Older pages never jump to bottom even if a stale flag was armed.
+      shouldJumpToBottomRef.current = false;
+      return;
+    }
+
+    if (shouldJumpToBottomRef.current) {
+      if (messages.length === 0) return;
+      el.scrollTop = el.scrollHeight;
+      shouldJumpToBottomRef.current = false;
+      nearBottomRef.current = true;
+      return;
+    }
+
+    if (nearBottomRef.current) {
+      messagesEndRef.current?.scrollIntoView({
+        behavior: sendingRef.current ? 'auto' : 'smooth',
+      });
+    }
   }, [messages]);
+
+  // Tall viewports: first page may not overflow, so scroll never fires.
+  useEffect(() => {
+    const el = scrollContainerRef.current;
+    if (!el || !hasMore || loadingOlder || messages.length === 0) return;
+    if (el.scrollHeight <= el.clientHeight + 1) {
+      void loadOlderMessages();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [messages, hasMore, loadingOlder]);
+
+  const handleScroll = (event: UIEvent<HTMLDivElement>) => {
+    const el = event.currentTarget;
+    const distanceFromBottom =
+      el.scrollHeight - el.scrollTop - el.clientHeight;
+    nearBottomRef.current = distanceFromBottom < NEAR_BOTTOM_PX;
+
+    if (
+      el.scrollTop < NEAR_TOP_PX &&
+      hasMore &&
+      !loadingOlderRef.current &&
+      messages.length > 0
+    ) {
+      void loadOlderMessages();
+    }
+  };
 
   const updateStreamingMessages = (
     conversationId: string | null,
     updater: (prev: Message[]) => Message[],
   ) => {
     if (conversationId) {
-      setMessagesCache((prev) => ({
-        ...prev,
-        [conversationId]: updater(prev[conversationId] ?? []),
-      }));
+      setMessagesCacheSynced((prev) =>
+        updateCacheMessages(prev, conversationId, updater),
+      );
     }
     if (currentConversationRef.current === conversationId) {
       setMessages(updater);
@@ -145,9 +296,15 @@ export function useChatStream({
     onAssistantIdRemap?.(from, to);
   };
 
-  const handleSendMessage = async (e: FormEvent<HTMLFormElement>) => {
+  const handleSendMessage = async (
+    e: FormEvent<HTMLFormElement>,
+    contentOverride?: string,
+  ) => {
     e.preventDefault();
-    if (!inputMessage.trim() || sending) return;
+    const messageContent = (contentOverride ?? inputMessage)
+      .trim()
+      .slice(0, MAX_COMPOSER_LENGTH);
+    if (!messageContent || sending) return;
 
     const sendId = activeSendIdRef.current + 1;
     activeSendIdRef.current = sendId;
@@ -158,7 +315,6 @@ export function useChatStream({
     setErrorMessage(null);
     const abortController = new AbortController();
     abortControllerRef.current = abortController;
-    const messageContent = inputMessage;
     setInputMessage('');
     requestAnimationFrame(() => {
       if (inputRef.current) {
@@ -183,6 +339,7 @@ export function useChatStream({
     const baseMessages = messages;
     const originConversationId = currentConversation;
     streamingConversationIdRef.current = currentConversation;
+    nearBottomRef.current = true;
 
     setMessages((prev) => [...prev, userMessage, assistantMessage]);
 
@@ -208,14 +365,40 @@ export function useChatStream({
             if (!isActiveSend()) return;
             conversationId = ready.conversationId;
             streamingConversationIdRef.current = ready.conversationId;
-            setMessagesCache((prev) => ({
-              ...prev,
-              [ready.conversationId]: [
-                ...(prev[ready.conversationId] ?? baseMessages),
-                userMessage,
-                { ...assistantMessage, content: assistantContent },
-              ],
-            }));
+            setMessagesCacheSynced((prev) => {
+              const existing = prev[ready.conversationId];
+              if (existing) {
+                return {
+                  ...prev,
+                  [ready.conversationId]: {
+                    ...existing,
+                    messages: [
+                      ...existing.messages,
+                      userMessage,
+                      { ...assistantMessage, content: assistantContent },
+                    ],
+                  },
+                };
+              }
+
+              // Brand-new chats have no prior history. Existing chats whose
+              // first page has not loaded yet must not be marked historyLoaded
+              // with hasMore: false — that would hide older messages forever.
+              const isBrandNew = !originConversationId;
+              return {
+                ...prev,
+                [ready.conversationId]: {
+                  messages: [
+                    ...baseMessages,
+                    userMessage,
+                    { ...assistantMessage, content: assistantContent },
+                  ],
+                  nextCursor: null,
+                  hasMore: false,
+                  historyLoaded: isBrandNew,
+                },
+              };
+            });
             if (
               !originConversationId &&
               currentConversationRef.current === null
@@ -227,17 +410,17 @@ export function useChatStream({
             if (!isActiveSend()) return;
             assistantContent += token;
             const id = streamingConversationIdRef.current;
-            setMessagesCache((prev) => {
-              if (!id) return prev;
-              return {
-                ...prev,
-                [id]: (prev[id] ?? []).map((msg) =>
-                  msg.id === assistantId
-                    ? { ...msg, content: assistantContent }
-                    : msg,
+            if (id) {
+              setMessagesCacheSynced((prev) =>
+                updateCacheMessages(prev, id, (list) =>
+                  list.map((msg) =>
+                    msg.id === assistantId
+                      ? { ...msg, content: assistantContent }
+                      : msg,
+                  ),
                 ),
-              };
-            });
+              );
+            }
             if (currentConversationRef.current === id) {
               setMessages((prev) =>
                 prev.map((msg) =>
@@ -268,10 +451,9 @@ export function useChatStream({
                 ),
               );
             }
-            setMessagesCache((prev) => ({
-              ...prev,
-              [done.conversationId]: [
-                ...(prev[done.conversationId] || []).filter(
+            setMessagesCacheSynced((prev) =>
+              updateCacheMessages(prev, done.conversationId, (list) => [
+                ...list.filter(
                   (msg) =>
                     msg.id !== userMessage.id &&
                     msg.id !== assistantId &&
@@ -279,8 +461,8 @@ export function useChatStream({
                 ),
                 userMessage,
                 finalAssistant!,
-              ],
-            }));
+              ]),
+            );
             if (
               !originConversationId &&
               currentConversationRef.current === null
@@ -381,16 +563,26 @@ export function useChatStream({
               try {
                 const data = await getMessages(reloadId);
                 if (!isActiveSend()) return;
-                const serverMessages = data.messages as Message[];
-                setMessagesCache((prev) => ({
+                const latest = {
+                  messages: data.messages as Message[],
+                  nextCursor: data.nextCursor ?? null,
+                  hasMore: Boolean(data.hasMore),
+                  historyLoaded: true,
+                };
+                const merged = mergeHistoryPage(
+                  messagesCacheRef.current[reloadId],
+                  latest,
+                );
+                setMessagesCacheSynced((prev) => ({
                   ...prev,
-                  [reloadId]: serverMessages,
+                  [reloadId]: mergeHistoryPage(prev[reloadId], latest),
                 }));
                 if (currentConversationRef.current === reloadId) {
-                  setMessages(serverMessages);
+                  // Do not jump — preserve older pages and reading context.
+                  setMessages(merged.messages);
                 }
                 if (memoryKeyToRemap && stoppedContent) {
-                  const match = [...serverMessages]
+                  const match = [...merged.messages]
                     .reverse()
                     .find(
                       (msg) =>
@@ -444,6 +636,11 @@ export function useChatStream({
     abortControllerRef.current?.abort();
   };
 
+  const prepareOpenConversation = () => {
+    shouldJumpToBottomRef.current = true;
+    nearBottomRef.current = true;
+  };
+
   return {
     messages,
     setMessages,
@@ -453,11 +650,17 @@ export function useChatStream({
     sendingRef,
     streamingConversationIdRef,
     loadMessages,
+    loadOlderMessages,
     handleSendMessage,
     stopGeneration,
     inputRef,
     resizeInput,
     messagesEndRef,
+    scrollContainerRef,
+    handleScroll,
+    loadingOlder,
+    hasMore,
+    prepareOpenConversation,
     memoryByAssistantId,
   };
 }

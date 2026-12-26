@@ -5,6 +5,21 @@ export interface Message {
   createdAt: string;
 }
 
+export interface ConversationMessagesPage {
+  messages: Message[];
+  nextCursor: string | null;
+  hasMore: boolean;
+  /** False until the initial (or merged) history page has been fetched from the API. */
+  historyLoaded: boolean;
+}
+
+export const EMPTY_MESSAGES_PAGE: ConversationMessagesPage = {
+  messages: [],
+  nextCursor: null,
+  hasMore: false,
+  historyLoaded: false,
+};
+
 export interface Conversation {
   id: string;
   title: string;

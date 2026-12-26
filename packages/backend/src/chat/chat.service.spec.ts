@@ -1,4 +1,8 @@
-import { NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import {
+  BadRequestException,
+  NotFoundException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { ChatService } from './chat.service';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { LlmService } from 'src/llm/llm.service';
@@ -6,6 +10,7 @@ import { MemoryService } from 'src/memory/memory.service';
 import { UserMemoryExtractionService } from 'src/memory/user-memory/user-memory-extraction.service';
 import { LlmError, LLM_ERROR_MESSAGES } from 'src/llm/llm-error';
 import { StreamAbortedError } from 'src/llm/inference';
+import { encodeMessageCursor } from './message-cursor';
 
 const context = {
   summary: null,
@@ -30,6 +35,7 @@ function setup() {
           createdAt: new Date('2026-01-01T00:00:00.000Z'),
         }),
       count: jest.fn().mockResolvedValue(2),
+      findMany: jest.fn().mockResolvedValue([]),
     },
   };
   const llm = {
@@ -414,6 +420,123 @@ describe('ChatService', () => {
         role: 'assistant',
         content: 'olá',
       },
+    });
+  });
+
+  describe('getConversationMessages', () => {
+    const conversation = {
+      id: 'conv-1',
+      userId: 'user-1',
+      title: 'Gatos',
+    };
+
+    const makeMsg = (id: string, createdAt: string) => ({
+      id,
+      conversationId: 'conv-1',
+      userId: 'user-1',
+      role: 'user',
+      content: id,
+      createdAt: new Date(createdAt),
+    });
+
+    it('returns the latest page in chronological order with hasMore', async () => {
+      const { service, prisma } = setup();
+      prisma.conversation.findFirst.mockResolvedValue(conversation);
+      // Newest-first from DB (limit+1 = 3 when limit=2)
+      prisma.message.findMany.mockResolvedValue([
+        makeMsg('m3', '2026-01-03T00:00:00.000Z'),
+        makeMsg('m2', '2026-01-02T00:00:00.000Z'),
+        makeMsg('m1', '2026-01-01T00:00:00.000Z'),
+      ]);
+
+      const result = await service.getConversationMessages('user-1', 'conv-1', {
+        limit: 2,
+      });
+
+      expect(prisma.message.findMany).toHaveBeenCalledWith({
+        where: { conversationId: 'conv-1' },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        take: 3,
+      });
+      expect(result.messages.map((m) => m.id)).toEqual(['m2', 'm3']);
+      expect(result.hasMore).toBe(true);
+      expect(result.nextCursor).toBe(
+        encodeMessageCursor(new Date('2026-01-02T00:00:00.000Z'), 'm2'),
+      );
+      expect(result.conversation).toEqual(conversation);
+    });
+
+    it('returns a short conversation without a next cursor', async () => {
+      const { service, prisma } = setup();
+      prisma.conversation.findFirst.mockResolvedValue(conversation);
+      prisma.message.findMany.mockResolvedValue([
+        makeMsg('m2', '2026-01-02T00:00:00.000Z'),
+        makeMsg('m1', '2026-01-01T00:00:00.000Z'),
+      ]);
+
+      const result = await service.getConversationMessages('user-1', 'conv-1', {
+        limit: 40,
+      });
+
+      expect(result.messages.map((m) => m.id)).toEqual(['m1', 'm2']);
+      expect(result.hasMore).toBe(false);
+      expect(result.nextCursor).toBeNull();
+    });
+
+    it('applies a decoded cursor as a keyset filter', async () => {
+      const { service, prisma } = setup();
+      prisma.conversation.findFirst.mockResolvedValue(conversation);
+      prisma.message.findMany.mockResolvedValue([
+        makeMsg('m1', '2026-01-01T00:00:00.000Z'),
+      ]);
+      const cursor = encodeMessageCursor(
+        new Date('2026-01-02T00:00:00.000Z'),
+        'm2',
+      );
+
+      const result = await service.getConversationMessages('user-1', 'conv-1', {
+        limit: 40,
+        cursor,
+      });
+
+      expect(prisma.message.findMany).toHaveBeenCalledWith({
+        where: {
+          conversationId: 'conv-1',
+          OR: [
+            { createdAt: { lt: new Date('2026-01-02T00:00:00.000Z') } },
+            {
+              createdAt: new Date('2026-01-02T00:00:00.000Z'),
+              id: { lt: 'm2' },
+            },
+          ],
+        },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        take: 41,
+      });
+      expect(result.hasMore).toBe(false);
+      expect(result.messages.map((m) => m.id)).toEqual(['m1']);
+    });
+
+    it('rejects an invalid cursor', async () => {
+      const { service, prisma } = setup();
+      prisma.conversation.findFirst.mockResolvedValue(conversation);
+
+      await expect(
+        service.getConversationMessages('user-1', 'conv-1', {
+          cursor: 'not-a-cursor',
+        }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(prisma.message.findMany).not.toHaveBeenCalled();
+    });
+
+    it('rejects a conversation that is missing or belongs to someone else', async () => {
+      const { service, prisma } = setup();
+      prisma.conversation.findFirst.mockResolvedValue(null);
+
+      await expect(
+        service.getConversationMessages('user-1', 'missing'),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      expect(prisma.message.findMany).not.toHaveBeenCalled();
     });
   });
 });

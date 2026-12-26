@@ -12,7 +12,7 @@ Memora is a full-stack AI chat app with layered conversational memory. I built i
 - **Cross-conversation memory (UserMemory)**: after a complete turn, a background LLM call extracts durable facts about the user (`add` / `update` / `delete`), stores them with optional embeddings, and injects relevant facts into future prompts in any conversation. Users can list, edit, and delete saved memories from the sidebar.
 - **Resilience**: a global 60s request timeout, a 45s LLM timeout, and a 15s embedding timeout with 3 retries and exponential backoff. Memory failures are non-fatal: retrieval and embedding errors are logged and the chat keeps working.
 - **Mock mode**: without `LLM_API_KEY` the LLM returns canned responses and no user memories are extracted; without `EMBEDDING_API_KEY` embeddings are random vectors (user memories are still saved without vectors and read by recency). You can run the UI end-to-end offline, but RAG results are meaningless in that mode.
-- **Frontend**: login and register pages, a conversation sidebar grouped by date, editorial message layout, syntax-highlighted code blocks with a copy button, a stop-generation control, a memory chip that opens the context used for each reply, and a "Memórias salvas" dialog (React 19, React Router, Tailwind CSS 4, Axios).
+- **Frontend**: login and register pages, a conversation sidebar grouped by date, editorial message layout, syntax-highlighted code blocks with a copy button, a stop-generation control, voice dictation in the composer, cursor-paginated message history, a memory chip that opens the context used for each reply, and a "Memórias salvas" dialog (React 19, React Router, Tailwind CSS 4, Axios).
 
 ## Architecture
 
@@ -90,7 +90,7 @@ packages/
 | POST | `/chat/send` | JWT | `{ content, conversationId? }` → assistant reply |
 | POST | `/chat/send/stream` | JWT | Same payload; SSE events `conversationReady`, `memory`, `token`, `done`, `titleUpdated`, `error` |
 | GET | `/chat/conversations` | JWT | User's conversations |
-| GET | `/chat/conversations/:id/messages` | JWT | Messages of a conversation |
+| GET | `/chat/conversations/:id/messages` | JWT | Paginated messages (`limit` default 40, max 100; optional `cursor`) → `{ conversation, messages, nextCursor, hasMore }` |
 | DELETE | `/chat/conversations/:id` | JWT | Delete a conversation |
 | GET | `/memories` | JWT | List durable user memories |
 | PATCH | `/memories/:id` | JWT | Edit content and/or category |
@@ -116,6 +116,16 @@ While a reply is streaming, **Parar geração** aborts the request. Any partial 
 ![Saved memories dialog, light theme](docs/screenshots/saved-memories-light.webp)
 
 ![Saved memories dialog, dark theme](docs/screenshots/saved-memories-dark.webp)
+
+The stream emits `memory` right after `conversationReady`, before the first `token`. The payload includes `shortTermCount`, `summaryUsed`, `summaryPreview`, and RAG `excerpts` (`id`, `role`, `snippet`, `similarity`, `createdAt`). The UI keeps those metadata only for replies from the current session: after a reload, older messages no longer show the memory chip. Persisting that per message would need a new table and is out of scope here.
+
+While a reply is streaming, **Parar geração** aborts the request. Any partial assistant text already received stays in the conversation and is saved on the server.
+
+## Screenshots
+
+![Chat with the memory context panel open, light theme](docs/screenshots/chat-memory-light.webp)
+
+![Chat with the memory context panel open, dark theme](docs/screenshots/chat-memory-dark.webp)
 
 ## Getting started
 

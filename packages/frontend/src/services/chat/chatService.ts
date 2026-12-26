@@ -1,6 +1,6 @@
 import api from '../api';
 import { handleUnauthorized } from '../auth/session';
-import type { MemoryMeta } from '../../pages/chat/types';
+import type { MemoryMeta, Message } from '../../pages/chat/types';
 
 export type { MemoryExcerpt, MemoryMeta } from '../../pages/chat/types';
 
@@ -70,7 +70,8 @@ export const sendMessageStream = async (
       else if (eventName === 'memory') handlers.onMemory?.(payload);
       else if (eventName === 'error') {
         handlers.onError?.(
-          payload.message ?? 'Não foi possível gerar a resposta. Tente novamente.',
+          payload.message ??
+            'Não foi possível gerar a resposta. Tente novamente.',
         );
       }
     } catch {
@@ -108,11 +109,27 @@ export const getConversations = async () => {
   return response.data;
 };
 
-export const getMessages = async (conversationId: string) => {
+export const MESSAGES_PAGE_SIZE = 40;
+
+export const getMessages = async (
+  conversationId: string,
+  params?: { limit?: number; cursor?: string },
+) => {
   const response = await api.get(
     `/api/chat/conversations/${conversationId}/messages`,
+    {
+      params: {
+        limit: params?.limit ?? MESSAGES_PAGE_SIZE,
+        ...(params?.cursor ? { cursor: params.cursor } : {}),
+      },
+    },
   );
-  return response.data;
+  return response.data as {
+    conversation: { id: string; title: string };
+    messages: Message[];
+    nextCursor: string | null;
+    hasMore: boolean;
+  };
 };
 
 export const deleteConversation = async (conversationId: string) => {
